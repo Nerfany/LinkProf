@@ -93,6 +93,18 @@ end
 -- The name to show for a GUID. The store's own record wins; then the account list, which
 -- every character fills in at login; then whatever the client can still resolve. A GUID we
 -- know nothing about is shortened rather than printed whole.
+-- The character's name as players say it: no realm suffix and no "#guid" fallback. Used
+-- wherever a name is shown or whispered to, so a link from a stranger reads as a name.
+function Store.PlainName(guid)
+  local player = Store.Player(guid)
+  if player and type(player.name) == "string" and player.name ~= "" then return player.name end
+  local name = Store.Name(guid)
+  if type(name) == "string" and name ~= "" then
+    return name:match("^([^%-]+)") or name
+  end
+  return nil
+end
+
 function Store.DisplayName(guid, player)
   player = player or Store.Player(guid)
   if player and type(player.name) == "string" and player.name ~= "" then
@@ -102,7 +114,7 @@ function Store.DisplayName(guid, player)
   if type(mine) == "table" and type(mine[guid]) == "string" and mine[guid] ~= "" then
     return mine[guid]
   end
-  local name = Store.Name(guid)
+  local name = Store.PlainName(guid)
   if name then return name end
   return "#" .. tostring(guid):sub(-6)
 end

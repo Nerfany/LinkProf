@@ -336,6 +336,8 @@ _G.C_TradeSkillUI = nil
 -- Client data for the item/filter tests: what a recipe makes, and what that item is.
 wow.tooltip = {}
 wow.items = {}
+-- GUID -> { name, realm }: what the client knows about a player it has met.
+wow.playerInfo = {}
 wow.schematics = {}
 wow.categories = {}
 wow.recipeItem = {}
@@ -385,6 +387,14 @@ function wow.installClientData()
   end
   -- Starting a whisper is how a character in the column is reached.
   _G.ChatFrame_SendTell = function(name) wow.told = name end
+
+  -- The client names a player from their GUID, for anyone it has met - the only way a
+  -- stranger's name is known when no chat message carried it.
+  _G.GetPlayerInfoByGUID = function(guid)
+    local player = wow.playerInfo[guid]
+    if not player then return nil end
+    return nil, nil, nil, nil, nil, nil, player.name, player.realm
+  end
 
   -- Who the player knows: the column groups characters by these. IsInGuild is left to the
   -- base stubs - it decides the sync channel, and the grouping reads the roster instead.
@@ -438,6 +448,7 @@ function wow.reset()
   for key in pairs(wow.schematics) do wow.schematics[key] = nil end
   for key in pairs(wow.categories) do wow.categories[key] = nil end
   wow.guild, wow.friends = nil, nil
+  for key in pairs(wow.playerInfo) do wow.playerInfo[key] = nil end
   wow.descriptions = {}
   wow.tooltipInfo = {}
   wow.spellInfo = {}

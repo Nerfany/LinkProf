@@ -1,5 +1,13 @@
 # LinkProf
 
+## 0.28.3
+
+- A profession link from a stranger now shows their character name instead of the GUID's
+  tail: the chat message that carried the link records its sender, the client's
+  `GetPlayerInfoByGUID` answers for players it has met, and a linked window's own title
+  names the player whose book is open.
+- The owner line, the waiting/unknown windows and the whisper target all use that name.
+
 ## 0.28.2
 
 - First public release.

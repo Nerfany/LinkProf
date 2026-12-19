@@ -1017,7 +1017,9 @@ local function Draw(book, source, info)
   }
 
   widgets.profession:SetText(book.label or ns.Data.SkillName(skill) or "Recipes")
-  local owner = book.name or (info and info.name) or "unknown"
+  local owner = book.name or (info and info.name)
+  if not owner and info and info.guid then owner = ns.Store.PlainName(info.guid) end
+  owner = owner or "unknown"
   if source == "ask" then owner = owner .. "  (asked, waiting for the reply)" end
   widgets.owner:SetText(owner)
   if widgets.ownerButton then widgets.ownerButton.character = owner end
@@ -1686,17 +1688,23 @@ function UI.OpenOwn()
   UI.ShowBrowser()
 end
 
+local function OwnerName(info)
+  local name = info and info.name
+  if not name and info and info.guid then name = ns.Store.PlainName(info.guid) end
+  return name or "that player"
+end
+
 function UI.ShowWaiting(info)
   CloseMenu()
   Message("waiting", info, ns.Data.SkillName(info and info.skill),
-    (info and info.name) or "that player",
+    OwnerName(info),
     "asked for the recipe list - the window fills in when the reply arrives")
 end
 
 function UI.ShowUnknown(info)
   CloseMenu()
   Message("unknown", info, ns.Data.SkillName(info and info.skill),
-    (info and info.name) or "that player",
+    OwnerName(info),
     "nothing stored for this profession yet. If they run LinkProf, click again while they "
     .. "are online; otherwise ask them to send the list.")
 end

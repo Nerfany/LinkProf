@@ -82,6 +82,14 @@ function Click.OnLink(link, text, _button)
   -- Our own link: the native path always works for the player's own book.
   if info.guid and info.guid == ns.PlayerGUID() then return end
 
+  -- The link carries the GUID only. The name comes from what we have stored, from the
+  -- client (GetPlayerInfoByGUID answers for anyone it knows), or from the chat message that
+  -- carried the link - the chat handler below records it as the message arrives.
+  if info.guid then
+    local known = ns.Store.PlainName(info.guid)
+    if known then info.name = known end
+  end
+
   -- If the native open does succeed, Scan attributes the window to this link.
   if info.guid then ns.Scan.Pending(info.guid, info.skill) end
   ns.Fire("LinkProf_Clicked", info)
@@ -103,11 +111,32 @@ else
   ns.Debug("hooksecurefunc is missing: clicks cannot be observed")
 end
 
--- Chat links also arrive as plain text in the frames; nothing to do there, but a link in
--- the chat log can teach us a name for a GUID the client no longer knows.
-ns.On("CHAT_MSG_GUILD", function(text, author, _, _, _, _, _, _, _, _, _, guid)
-  if type(text) ~= "string" or not text:find("|Htrade:", 1, true) then return end
-  if ns.Link.IsGUID(guid) and author then ns.Store.Remember(guid, author) end
-end)
+-- A link in chat names its sender. The chat event hands over the author and the sender's
+-- GUID, and that is the only place a stranger's name can be learned before we have ever
+-- seen their book - a link pasted in /say, /trade or a channel is exactly that case.
+-- Without it the window falls back to the GUID's tail, which is the "number" a player sees.
+local CHAT_EVENTS = {
+  "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_GUILD", "CHAT_MSG_OFFICER",
+  "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER",
+  "CHAT_MSG_RAID_WARNING", "CHAT_MSG_WHISPER", "CHAT_MSG_CHANNEL", "CHAT_MSG_TRADE",
+}
 
-ns.Watch("CHAT_MSG_GUILD")
+-- The GUID is not in a fixed argument slot across chat events, so look for it.
+local function SenderGUID(...)
+  for i = 1, select("#", ...) do
+    local value = select(i, ...)
+    if ns.Link.IsGUID(value) then return value end
+  end
+end
+
+local function ChatLink(text, author, ...)
+  if type(text) ~= "string" or not text:find("|Htrade:", 1, true) then return end
+  if type(author) ~= "string" or author == "" then return end
+  local guid = SenderGUID(...)
+  if guid then ns.Store.Remember(guid, author) end
+end
+
+for _, event in ipairs(CHAT_EVENTS) do
+  ns.On(event, ChatLink)
+  ns.Watch(event)
+end

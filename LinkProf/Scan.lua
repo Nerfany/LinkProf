@@ -177,7 +177,7 @@ end
 -- Reads the open window and stores it. Returns true when something was stored.
 function Scan.Window()
   if not ns.DB then return false end
-  local linked = IsLinkedWindow()
+  local linked, linkedName = IsLinkedWindow()
 
   local skill, rank, max, ids, path, meta
   skill, rank, max, ids, path, meta = ReadTradeSkill()
@@ -207,6 +207,12 @@ function Scan.Window()
     src = linked and "link" or "scan",
   })
   if stored then
+    -- The linked window's own title names the player whose book is open; that is the one
+    -- place a stranger's name shows up even when the chat event carried no GUID.
+    if linked and linkedName then
+      local name = tostring(linkedName):gsub("'s$", "")
+      if name ~= "" then ns.Store.Remember(guid, name) end
+    end
     ns.Debug("%s: %d recipes of %s (%s)", path, #ids, ns.Data.SkillName(skill), linked and "linked" or "own")
     if linked then
       -- The native window answered late, after we already showed our own copy.

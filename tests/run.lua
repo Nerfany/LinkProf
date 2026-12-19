@@ -702,6 +702,46 @@ test("click: an owner who runs LinkProf is asked for the list", function()
   eq(asked, true, "asked the owner")
 end)
 
+test("click: a trade link in chat records who sent it", function()
+  ready()
+  local stranger = "Player-1-CC09"
+  wow.fire("CHAT_MSG_SAY", "|Htrade:2259:300:300:" .. stranger .. ":AAAA|h[Alchemy]|h",
+    "Stranger Sam", "", "", "", 0, 0, 0, "", 0, 0, stranger)
+  eq(ns.Store.Name(stranger), "Stranger Sam", "the sender is remembered")
+  -- A message with no link teaches nothing: the store only grows for links.
+  wow.fire("CHAT_MSG_SAY", "hello", "Chatty", "", "", "", 0, 0, 0, "", 0, 0, "Player-1-CC10")
+  eq(ns.Store.Name("Player-1-CC10"), nil, "plain chat is not stored")
+end)
+
+test("click: a stranger's link shows their name, not the guid's tail", function()
+  ready()
+  ns.DB.settings.nativeWait = 0
+  local stranger = "Player-1-CC09"
+  -- The client names a player it has met, which is how a stranger's link is attributed
+  -- before their book has ever been stored.
+  wow.playerInfo[stranger] = { name = "Stranger Sam", realm = "TestRealm" }
+  _G.IsTradeSkillLinked = function() return false, nil end
+  ns.Click.OnLink("trade:2259:300:300:" .. stranger .. ":AAAA", "Alchemy", "LeftButton")
+  for _ = 1, 2 do wow.clock(1000) end
+  local _, info = ns.UI.State()
+  eq(info.name, "Stranger Sam", "the name comes from the client")
+end)
+
+test("scan: the linked window's title names the player whose book it is", function()
+  ready()
+  local stranger = "Player-1-CC09"
+  ns.Store.Remember(stranger, nil)
+  ns.Scan.Pending(stranger, 171)
+  _G.IsTradeSkillLinked = function() return true, "Stranger Sam" end
+  _G.GetTradeSkillLine = function() return "Alchemy", 300, 300 end
+  _G.GetNumTradeSkills = function() return 1 end
+  _G.GetTradeSkillInfo = function() return "Flask of the Titans", "" end
+  _G.GetTradeSkillRecipeLink = function() return "|Henchant:2963|h[x]|h" end
+  ns.Scan.Window()
+  eq(ns.Store.Name(stranger), "Stranger Sam", "named from the window")
+  _G.IsTradeSkillLinked = function() return false, nil end
+end)
+
 test("click: a native window that shows the right book is respected", function()
   ready()
   ns.Store.Remember(OTHER, "Maren")
