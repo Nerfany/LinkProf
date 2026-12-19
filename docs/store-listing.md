@@ -48,11 +48,11 @@ Best when both players have the addon. LinkProf asks the player who posted the l
 
 Features:
 - Search across all your characters, guild and friends: who can make what.
-- Filter by role, category, armor and slot.
+- Filter by category, armor and slot.
 - Hover a recipe for reagents and craft cost; click it to put its link in chat.
 - Minimap button, a LinkProf button on the profession window, and /lp scan to record your own professions.
 
-It can't force the game's window open when the server can't find the player. A character appears only after logging in once with the addon. Role and slot tags are guessed from item tooltips.
+It can't force the game's window open when the server can't find the player. A character appears only after logging in once with the addon. Slot tags are guessed from item tooltips.
 
 ## Long description (Wago / WowAddons)
 
@@ -63,11 +63,11 @@ Best when both players have the addon. LinkProf asks the player who posted the l
 ### Features
 
 - Search across all your characters, guild and friends: who can make what.
-- Filter by role, category, armor and slot.
+- Filter by category, armor and slot.
 - Hover a recipe for reagents and craft cost; click it to put its link in chat.
 - Minimap button, a LinkProf button on the profession window, and /lp scan to record your own professions.
 
-It can't force the game's window open when the server can't find the player. A character appears only after logging in once with the addon. Role and slot tags are guessed from item tooltips.
+It can't force the game's window open when the server can't find the player. A character appears only after logging in once with the addon. Slot tags are guessed from item tooltips.
 
 ### Install
 
@@ -103,7 +103,7 @@ Both players need the addon for the sync part; showing books you already have wo
 - A character appears in the list only after it has logged in once with LinkProf enabled.
 - If the player who posted the link doesn't use LinkProf and their link never opens for
   you, there's no recipe list to show — the window tells you so.
-- Role and slot tags are guessed from item tooltips, so some items have no tag.
+- Slot tags are guessed from item tooltips, so some items have no tag.
 - Smelting recipes live under Mining, because that's where the game puts them.
 
 ### License
@@ -120,4 +120,4 @@ Initial public release (0.28.2).
 - Recipe books are collected from opened links, `/lp scan`, and synced between players over
   guild, party and raid chat.
 - Browser window with minimap button, profession-window button, sidebar of all books,
-  cross-book search, Role/Category/Armor/Slot filters, and reagent/cost tooltips.
+  cross-book search, Category/Armor/Slot filters, and reagent/cost tooltips.

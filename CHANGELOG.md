@@ -10,4 +10,4 @@
 - Recipe books are harvested from opened links, from `/lp scan`, and synced over
   GUILD/PARTY/RAID in chunked messages.
 - Browser window with minimap button, profession-window button, sidebar of all books,
-  search, role/category/armor/slot filters, and reagent/cost tooltips.
+  search, category/armor/slot filters, and reagent/cost tooltips.

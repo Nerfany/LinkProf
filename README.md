@@ -11,7 +11,7 @@ or from earlier links show without them online.
 ## Features
 
 - **Search across all your characters, guild and friends:** who can make what.
-- **Filter by role, category, armor and slot.**
+- **Filter by category, armor and slot.**
 - **Hover a recipe for reagents and craft cost; click it to put its link in chat.**
 - **Minimap button, a LinkProf button on the profession window, and `/lp scan` to record
   your own professions.**
@@ -47,7 +47,7 @@ Both players need the addon for the sync part; showing books you already have wo
 
 - It can't force the game's window open when the server can't find the player.
 - A character appears only after logging in once with the addon.
-- Role and slot tags are guessed from item tooltips.
+- Slot tags are guessed from item tooltips.
 
 ## License
 
