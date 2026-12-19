@@ -1,0 +1,19 @@
+## Interface: 16001
+## Title: ProfLink
+## Notes: Click a profession link in chat and see that player's recipes, even when Blizzard's own window does not open.
+## Version: 0.26.0
+## SavedVariables: ProfLinkDB
+## IconTexture: Interface\Icons\Trade_Alchemy
+## X-License: MIT
+## X-Category: Professions
+Core.lua
+Data.lua
+Link.lua
+Store.lua
+Item.lua
+Scan.lua
+Sync.lua
+Click.lua
+UI.lua
+Commands.lua
+Entry.lua

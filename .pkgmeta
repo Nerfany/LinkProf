@@ -1,0 +1,12 @@
+package-as: ProfLink
+license-output: LICENSE
+manual-changelog: CHANGELOG.md
+
+ignore:
+  - tests
+  - tools
+  - assets
+  - dist
+  - PUBLISHING.md
+  - .gitignore
+  - .pkgmeta
