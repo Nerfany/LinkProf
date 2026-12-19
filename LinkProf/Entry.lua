@@ -78,7 +78,7 @@ local function Tip(self)
   local tip = rawget(_G, "GameTooltip")
   if not (tip and tip.SetOwner) then return end
   tip:SetOwner(self, "ANCHOR_LEFT")
-  tip:AddLine("ProfLink", 1, 0.85, 0.4)
+  tip:AddLine("LinkProf", 1, 0.85, 0.4)
   local players, books, recipes = ns.Store.Count()
   tip:AddLine(("%d characters, %d professions, %d recipes"):format(players, books, recipes),
     1, 1, 1)
@@ -97,7 +97,7 @@ local function MakeButton()
   local minimap = rawget(_G, "Minimap")
   if not (minimap and CreateFrame) then return nil end
 
-  button = ns.Try(CreateFrame, "Button", "ProfLinkMinimapButton", minimap)
+  button = ns.Try(CreateFrame, "Button", "LinkProfMinimapButton", minimap)
   if not button then return nil end
   button:SetWidth(32)
   button:SetHeight(32)
@@ -152,20 +152,20 @@ end
 -- away from the browser.
 local function AddTradeButton()
   local trade = rawget(_G, "TradeSkillFrame")
-  if not trade or not CreateFrame or trade.profLinkButton then return end
-  local b = ns.Try(CreateFrame, "Button", "ProfLinkTradeButton", trade, "UIPanelButtonTemplate")
+  if not trade or not CreateFrame or trade.linkProfButton then return end
+  local b = ns.Try(CreateFrame, "Button", "LinkProfTradeButton", trade, "UIPanelButtonTemplate")
   if not b then return end
   b:SetWidth(76)
   b:SetHeight(20)
   b:SetPoint("TOPRIGHT", trade, "TOPRIGHT", -34, -34)
-  b:SetText("ProfLink")
+  b:SetText("LinkProf")
   b:SetScript("OnClick", function()
     if ns.UI and ns.UI.OpenOwn then ns.UI.OpenOwn() end
   end)
-  trade.profLinkButton = b
+  trade.linkProfButton = b
 end
 
-ns.On("ProfLink_Ready", function()
+ns.On("LinkProf_Ready", function()
   MakeButton()
   AddTradeButton()
 end)

@@ -1,4 +1,4 @@
--- ProfLink: make profession links in chat open, always.
+-- LinkProf: make profession links in chat open, always.
 --
 -- WoW Forever builds a profession link as
 --     |cffffd000|Htrade:<spellID>:<rank>:<maxRank>:<GUID>:<bits>|h[<profession>]|h|r
@@ -22,28 +22,28 @@ ns.version = "0.6.0"
 -- dropped in later without touching the modules.
 local L = {}
 ns.L = L
-L.TITLE = "ProfLink"
+L.TITLE = "LinkProf"
 L.REAGENTS = "Reagents"
 L.TOOLS = "Tools"
 L.COST = "Cost"
 L.CLICK_HINT = "Click to put it in chat"
 L.HELP = {
-  "/pl who <text> - players and recipes matching text",
-  "/pl link - put your profession link in chat",
-  "/pl share - send your recipe list to the guild",
-  "/pl native [seconds] - wait for the real window before ours (0-5)",
-  "/pl debug - toggle debug output",
-  "/pl mine - the browser: your characters and the players you have met",
-  "/pl scan - read your own professions now",
-  "/pl autoscan - read them once per login, on or off",
-  "/pl dump - what is stored for this guild",
-  "/pl items - class and slot of every recipe in the window (paste this to me)",
+  "/lp who <text> - players and recipes matching text",
+  "/lp link - put your profession link in chat",
+  "/lp share - send your recipe list to the guild",
+  "/lp native [seconds] - wait for the real window before ours (0-5)",
+  "/lp debug - toggle debug output",
+  "/lp mine - the browser: your characters and the players you have met",
+  "/lp scan - read your own professions now",
+  "/lp autoscan - read them once per login, on or off",
+  "/lp dump - what is stored for this guild",
+  "/lp items - class and slot of every recipe in the window (paste this to me)",
 }
 
 -- Chat output ---------------------------------------------------------------
 
 local function Out(msg)
-  DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99ProfLink|r: " .. tostring(msg))
+  DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99LinkProf|r: " .. tostring(msg))
 end
 ns.Out = Out
 
@@ -150,7 +150,7 @@ local DEFAULTS = {
 }
 
 function ns.InitDB()
-  local db = rawget(_G, "ProfLinkDB")
+  local db = rawget(_G, "LinkProfDB")
   if type(db) ~= "table" then db = {} end
   db.players = type(db.players) == "table" and db.players or {}
   db.mine = type(db.mine) == "table" and db.mine or {}
@@ -159,7 +159,7 @@ function ns.InitDB()
   for key, value in pairs(DEFAULTS) do
     if db.settings[key] == nil then db.settings[key] = value end
   end
-  rawset(_G, "ProfLinkDB", db)
+  rawset(_G, "LinkProfDB", db)
   ns.DB = db
   return db
 end
@@ -167,10 +167,10 @@ end
 ns.On("ADDON_LOADED", function(name)
   if name ~= ADDON then return end
   ns.InitDB()
-  ns.Fire("ProfLink_Ready")
+  ns.Fire("LinkProf_Ready")
 end)
 
 ns.Watch("ADDON_LOADED")
 
--- The modules below hook themselves onto ProfLink_Ready so file order does not matter
+-- The modules below hook themselves onto LinkProf_Ready so file order does not matter
 -- beyond Core.lua being first.

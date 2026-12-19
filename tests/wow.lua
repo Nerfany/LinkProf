@@ -427,7 +427,7 @@ function wow.reset()
   now = 1000
   wow.now = now
   DEFAULT_CHAT_FRAME.messages = {}
-  _G.ProfLinkDB = nil
+  _G.LinkProfDB = nil
   for key in pairs(wow.tooltip) do wow.tooltip[key] = nil end
   _G.GameTooltip.lines = {}
   _G.GetSellValue = nil

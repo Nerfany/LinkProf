@@ -14,7 +14,7 @@ local SIDEBAR = 190
 local FRAME_WIDTH = WIDTH + SIDEBAR
 local HEIGHT = 540
 local ROW_HEIGHT = 20
-local TITLE = "ProfLink"
+local TITLE = "LinkProf"
 local BORDER = { 0.6, 0.45, 0.1, 1 }
 
 local frame, widgets, state, Build, SidebarDraw, UpdateThumb, ShowMenu, CloseMenu
@@ -24,11 +24,6 @@ local SIDE_ROW = 18
 local controls = {}
 local menu, menuButtons, menuCount = nil, {}, 0
 
-local ROLE_ORDER = { "all", "tank", "melee", "caster", "healer" }
-local ROLE_TEXT = {
-  all = "All roles", tank = "Tank", melee = "Melee DPS",
-  caster = "Caster DPS", healer = "Healer",
-}
 local ARMOR_ORDER = { "Cloth", "Leather", "Mail", "Plate" }
 local SLOT_ORDER = {
   "INVTYPE_HEAD", "INVTYPE_NECK", "INVTYPE_SHOULDER", "INVTYPE_CHEST",
@@ -37,7 +32,7 @@ local SLOT_ORDER = {
   "INVTYPE_SHIELD", "INVTYPE_HOLDABLE", "INVTYPE_RANGED", "INVTYPE_RELIC",
 }
 
-local filter = { search = "", role = nil, category = nil, armor = nil, slot = nil }
+local filter = { search = "", category = nil, armor = nil, slot = nil }
 UI.filter = filter
 
 -- Filtering and grouping ----------------------------------------------------
@@ -63,11 +58,9 @@ end
 -- window prints on its collapsible headers. An enchant has no real output item (only the
 -- vellum it is sold on), so its slot comes out of the recipe name.
 local categoryCache = {}
--- The skill line of the book being laid out. It has to be recorded before Layout runs: the
--- layout is built before state is replaced, so reading state.skill inside it sees the
--- previous book - and cooking's sections are decided by the skill.
-local layoutSkill
 local CategoryKeyUncached
+-- Starts a whisper to a character; defined below, but the window's own widgets need it.
+local Tell
 
 -- The client's own category for a recipe, by id. This is the word the profession window
 -- prints on its own collapsible headers - cooking's "Agility Food", "Stamina Food",
@@ -112,10 +105,13 @@ local function StatSection(desc)
   return nil
 end
 
-local function CategoryKey(recipeID)
+-- The skill line of the book being laid out is passed in, never read from state: the
+-- layout is built before state is replaced, so state.skill is still the previous book's -
+-- that is how cooking's sections ended up in Enchanting's filter.
+local function CategoryKey(recipeID, skill)
   local item = ns.Item.For(recipeID)
   local record = ns.Item.Cached(recipeID)
-  local skill = layoutSkill or (state and state.skill)
+  skill = skill or (state and state.skill)
   local cached = categoryCache[recipeID]
   -- Tied to the entry object, to the recorded details and to the skill line: a reloaded save
   -- file gives new entries, a book that arrives later can bring the window's header with it,
@@ -123,48 +119,55 @@ local function CategoryKey(recipeID)
   if cached and cached.item == item and cached.record == record and cached.skill == skill then
     return cached.key
   end
-  local key = CategoryKeyUncached(recipeID, item)
+  local key = CategoryKeyUncached(recipeID, item, skill)
   categoryCache[recipeID] = { item = item, record = record, skill = skill, key = key }
   return key
 end
 
-CategoryKeyUncached = function(recipeID, item)
-  -- The client's category first: it is what the native window shows, and it is the only
-  -- source that separates cooking by what a food gives you. A category that just repeats
-  -- the profession is not a section, so that falls through to the item-based split.
-  -- The header the window printed wins over the client's category by id: the category is
-  -- coarser ("Food & Drink" where the window says "Agility Food"), and the window's header
-  -- is what the native profession window actually shows.
-  local client = RecordedCategory(recipeID) or ClientCategory(recipeID)
-  local skillName = (state and state.skill and ns.Data.SkillName(state.skill))
-    or (state and state.book and state.book.skill and ns.Data.SkillName(state.book.skill))
-  if client and client ~= skillName then return client end
-  -- Nothing recorded - a book captured from a chat link - and the client will not answer by
-  -- id with no window open. The food's own tooltip is where its stat is written ("Increases
-  -- your Agility by 10"), which is the word cooking's sections are named after; the recipe's
-  -- description is usually empty for food.
-  local section = item and item.section
-  if section then return section end
-  local details = ns.Item.Details(recipeID, state and state.book and state.book.meta)
-  local stat = details and StatSection(details.desc)
-  if stat then return stat end
-  -- Cooking on a client that has never known the recipe: a book captured from a chat link
-  -- has no recorded header, and the output item cannot be resolved there either, so the
-  -- section comes from whichever tooltip the client can still answer for a bare spell id.
-  local skillID = layoutSkill or (state and state.skill) or (state and state.book and state.book.skill)
-  if skillID == 185 then
-    local cooking = StatSection(ns.Item.StatText(recipeID))
-    if cooking then return cooking end
+CategoryKeyUncached = function(recipeID, item, skill)
+  local skillID = skill or (state and state.skill) or (state and state.book and state.book.skill)
+  local skillName = skillID and ns.Data.SkillName(skillID)
+  -- The header the window printed when its book was scanned: it is what the native window
+  -- shows, and it is the only source that separates cooking by what a food gives you.
+  local recorded = RecordedCategory(recipeID)
+  if recorded then return recorded end
+  -- Cooking's sections are named after the stat a food gives, and the word lives in the
+  -- food's own tooltip or the recipe's description. Cooking only: an enchanting oil's
+  -- tooltip says "mana" and a vellum's says "Intellect", and neither is a food. With no
+  -- skill at all - a search across every book - the old behaviour stands and any stat word
+  -- counts, because there is no profession to tell them apart by.
+  local cooking = skillID == 185
+  local foodSub = ns.Item.SubClassName(0, 5) or "Food & Drink"
+  local foodItem = item and item.sub == foodSub
+  if not skillID and foodItem then cooking = true end
+  if cooking or not skillID then
+    local details = ns.Item.Details(recipeID, state and state.book and state.book.meta)
+    local section = (item and item.section) or StatSection(details and details.desc)
+    -- The recipe's own tooltip is consulted for cooking only: a vellum's tooltip says
+    -- "Intellect" and an oil's says "mana", and with no skill to tell them apart that
+    -- would file both under a food section.
+    if not section and cooking then section = StatSection(ns.Item.StatText(recipeID)) end
+    if section then return section end
   end
+  -- The client's category by id, when a window is open on it. A category that just repeats
+  -- the profession is not a section, so it falls through to the item-based split.
+  local client = ClientCategory(recipeID)
+  if client and client ~= skillName then return client end
   local name = (item and item.name) or ns.Item.RecipeName(recipeID)
   local enchant = name and name:match("^Enchant%s+(%a+)%s*%-")
   if enchant and (not item or item.nonEquip) then return "Enchant " .. enchant end
   -- Asked by id, so this is the client's own word for the subclass - "Plate", "Potion",
   -- "Swords" - the same word the profession window's own filter shows, in the client's
   -- language. No string matching, and no guessing which plural a weapon uses.
+  -- "Food & Drink" is the consumable subclass the client files oils and vellums under too,
+  -- so it is only a category for cooking - and for a book with no skill to tell them apart.
+  local skipFood = skillID and skillID ~= 185
   local sub = item and ns.Item.SubClassName(item.classID, item.subclassID)
-  if sub then return sub end
-  if item and item.sub and item.sub ~= "" and item.sub ~= item.type then return item.sub end
+  if sub and not (skipFood and sub == foodSub) then return sub end
+  if item and item.sub and item.sub ~= "" and item.sub ~= item.type
+    and not (skipFood and item.sub == foodSub) then
+    return item.sub
+  end
   if item and item.type and item.type ~= "" then return item.type end
   if not name then return nil end
   if enchant then return "Enchant " .. enchant end
@@ -176,22 +179,14 @@ UI.CategoryKey = CategoryKey
 
 -- Which values this book actually offers. Built from the whole book, never from the
 -- filtered rows, so picking one value cannot empty another dropdown.
-local function Options(ids)
+local function Options(ids, skill)
   local armor, armorSeen = {}, {}
   local slot, slotSeen = {}, {}
   local categories, seen = {}, {}
-  local roles = 0
-  local roleSet = {}
   for _, recipeID in ipairs(ids) do
     local item = ns.Item.For(recipeID)
-    local key = CategoryKey(recipeID) or "Other"
+    local key = CategoryKey(recipeID, skill) or "Other"
     if item then
-      -- Which roles this book actually has: cooking and alchemy have none, and a role that
-      -- selects nothing is not worth offering.
-      if item.roles and not item.unknown then
-        roles = roles + 1
-        for role in pairs(item.roles) do roleSet[role] = true end
-      end
       if item.armor and not armorSeen[item.armor] then
         armorSeen[item.armor] = true
         armor[#armor + 1] = item.armor
@@ -208,8 +203,7 @@ local function Options(ids)
   end
   table.sort(armor, function(a, b) return Rank(ARMOR_ORDER, a) < Rank(ARMOR_ORDER, b) end)
   table.sort(slot, function(a, b) return Rank(SLOT_ORDER, a) < Rank(SLOT_ORDER, b) end)
-  return { armor = armor, slot = slot, categories = categories, roles = roles,
-    roleSet = roleSet }
+  return { armor = armor, slot = slot, categories = categories }
 end
 
 UI.Options = Options
@@ -228,22 +222,17 @@ end
 -- A row is only dropped when the client says it does not match. When there is no data at
 -- all - a recipe the client has never resolved - the row is kept, because a filter that
 -- silently hides things is worse than one that shows a little extra.
-function UI.Matches(recipeID, f)
+function UI.Matches(recipeID, f, skill)
   f = f or filter
   local item = ns.Item.For(recipeID)
-  if f.role then
-    if item and item.roles and not item.unknown then
-      if not item.roles[f.role] then return false end
-    end
-  end
   if f.armor and item and item.armor ~= f.armor then return false end
   if f.slot and item and item.loc ~= f.slot then return false end
-  if f.category and (CategoryKey(recipeID) or "Other") ~= f.category then return false end
+  if f.category and (CategoryKey(recipeID, skill) or "Other") ~= f.category then return false end
   if f.search and f.search ~= "" then
     local text = ns.Item.Search(recipeID)
     -- The section a recipe is filed under is part of what it is: searching "agility" finds
     -- everything under Agility Food, even a food whose name never says the word.
-    local key = CategoryKey(recipeID)
+    local key = CategoryKey(recipeID, skill)
     if key then text = text .. " " .. key:lower() end
     -- Every word must appear, in any order: "mighty str" finds the elixir.
     for word in f.search:gmatch("%S+") do
@@ -255,12 +244,12 @@ end
 
 -- The list as it will be drawn: a heading per group, then its rows. Pure, so the tests can
 -- check the shape without a client.
-function UI.Layout(ids, f, collapsed)
+function UI.Layout(ids, f, collapsed, skill)
   collapsed = collapsed or {}
   local out, groups = {}, {}
   for _, recipeID in ipairs(ids) do
-    if UI.Matches(recipeID, f) then
-      local key = CategoryKey(recipeID) or "Other"
+    if UI.Matches(recipeID, f, skill) then
+      local key = CategoryKey(recipeID, skill) or "Other"
       local group = groups[key]
       if not group then
         group = {
@@ -279,7 +268,6 @@ end
 
 local function FilterSummary()
   local parts = {}
-  if filter.role then parts[#parts + 1] = ROLE_TEXT[filter.role] or filter.role end
   if filter.category then parts[#parts + 1] = filter.category end
   if filter.armor then parts[#parts + 1] = filter.armor end
   if filter.slot then parts[#parts + 1] = SlotText(filter.slot) or filter.slot end
@@ -468,7 +456,6 @@ end
 local function SyncButtons()
   local skill = state and state.skill
   local options = OptionsOf()
-  if controls.role then controls.role.label(ROLE_TEXT[filter.role or "all"]) end
   if controls.armor then controls.armor.label(filter.armor or "All armor") end
   if controls.slot then controls.slot.label(SlotText(filter.slot) or "All slots") end
   if controls.category then controls.category.label(filter.category or "All categories") end
@@ -480,7 +467,6 @@ local function SyncButtons()
     if not control then return end
     if (count or 0) >= 2 then control:Show() else control:Hide() end
   end
-  Offer(controls.role, Allowed(skill, "role") and options.roles or 0)
   Offer(controls.armor, Allowed(skill, "armor") and #options.armor or 0)
   Offer(controls.slot, Allowed(skill, "slot") and #options.slot or 0)
   Offer(controls.category, #options.categories)
@@ -488,7 +474,7 @@ local function SyncButtons()
   -- Flow the visible controls left to right, wrapping, with Reset last. Placing them at fixed
   -- coordinates left Reset stranded on a row of its own whenever a profession hid the two
   -- filters that would have shared it, which is every Enchanting book.
-  local WIDTHS = { search = 166, role = 90, category = 110, armor = 90, slot = 100, reset = 56 }
+  local WIDTHS = { search = 166, category = 110, armor = 90, slot = 100, reset = 56 }
   local limit = WIDTH - 24
   local x, y = 0, -72
   local function Next(width)
@@ -513,7 +499,6 @@ local function SyncButtons()
     controls.search:ClearAllPoints()
     controls.search:SetPoint("TOPLEFT", at + 46, rowY)
   end
-  Move(controls.role, WIDTHS.role)
   Move(controls.category, WIDTHS.category)
   Move(controls.armor, WIDTHS.armor)
   Move(controls.slot, WIDTHS.slot)
@@ -522,18 +507,6 @@ local function SyncButtons()
   controls.armorCount = #options.armor
   controls.slotCount = #options.slot
   controls.categoryCount = #options.categories
-end
-
--- The roles this book actually has, so the filter cannot offer a role that selects nothing.
-local function RoleEntries()
-  local entries = { { value = "all", text = ROLE_TEXT.all } }
-  local set = OptionsOf().roleSet
-  for _, value in ipairs(ROLE_ORDER) do
-    if not set or set[value] then
-      entries[#entries + 1] = { value = value, text = ROLE_TEXT[value] }
-    end
-  end
-  return entries
 end
 
 local function ValueEntries(prefix, values, text)
@@ -547,7 +520,7 @@ end
 -- One popup, rebuilt on open. Buttons are pooled so opening a menu allocates nothing.
 ShowMenu = function(anchor, entries, onPick, current)
   if not menu then
-    menu = ns.Try(CreateFrame, "Frame", "ProfLinkMenu", UIParent)
+    menu = ns.Try(CreateFrame, "Frame", "LinkProfMenu", UIParent)
     if not menu then return end
     menu:SetFrameStrata("FULLSCREEN_DIALOG")
     menu:SetWidth(170)
@@ -561,14 +534,14 @@ ShowMenu = function(anchor, entries, onPick, current)
     if type(special) == "table" then
       local found = false
       for _, name in ipairs(special) do
-        if name == "ProfLinkMenu" then found = true end
+        if name == "LinkProfMenu" then found = true end
       end
-      if not found then table.insert(special, "ProfLinkMenu") end
+      if not found then table.insert(special, "LinkProfMenu") end
     end
     -- A click anywhere else closes the list, which is what a select box does. The catcher
     -- sits one frame level below the menu so the rows stay clickable, and it hides itself
     -- from the menu's OnHide, so the two can never disagree about being up.
-    local catcher = ns.Try(CreateFrame, "Frame", "ProfLinkMenuCatcher", UIParent)
+    local catcher = ns.Try(CreateFrame, "Frame", "LinkProfMenuCatcher", UIParent)
     if catcher then
       catcher:SetAllPoints(UIParent)
       catcher:SetFrameStrata("FULLSCREEN_DIALOG")
@@ -600,7 +573,7 @@ ShowMenu = function(anchor, entries, onPick, current)
     if not row then
       -- A menu row, the way the client's own dropdowns draw one: a highlight over the whole
       -- row on hover, a check column on the left, small highlight text. Not a panel button.
-      row = ns.Try(CreateFrame, "Button", "ProfLinkMenuButton" .. i, menu)
+      row = ns.Try(CreateFrame, "Button", "LinkProfMenuButton" .. i, menu)
       if not row then return end
       row:SetWidth(164)
       row:SetHeight(20)
@@ -907,24 +880,14 @@ end
 local function TagText(recipeID)
   local item = ns.Item.For(recipeID)
   if not item then return "" end
-  -- The roles can be filled in later by a scan or a sync, so the cache is tied to the
-  -- roles table it was built from.
   local cached = tags[recipeID]
-  if cached and cached.roles == item.roles then return cached.text end
+  if cached and cached.done == item.done then return cached.text end
   local parts = {}
-  if item.roles then
-    local roles = {}
-    for i = 2, #ROLE_ORDER do
-      local role = ROLE_ORDER[i]
-      if item.roles[role] then roles[#roles + 1] = ROLE_TEXT[role] end
-    end
-    if #roles > 0 then parts[#parts + 1] = table.concat(roles, "/") end
-  end
   if item.armor then parts[#parts + 1] = item.armor end
   local slot = SlotText(item.loc)
   if slot then parts[#parts + 1] = slot end
   local text = table.concat(parts, " · ")
-  if item.done then tags[recipeID] = { roles = item.roles, text = text } end
+  if item.done then tags[recipeID] = { done = item.done, text = text } end
   return text
 end
 
@@ -1020,7 +983,10 @@ end
 
 local function Draw(book, source, info)
   local skill = (info and info.skill) or book.skill or (state and state.skill)
-  local options = Options(book.ids)
+  -- Recorded before Options: the category of every recipe is decided by the skill line, and
+  -- reading it from state here would see the previous book - that is how cooking's
+  -- "Agility Food" sections ended up in Enchanting's category filter.
+  local options = Options(book.ids, skill)
   -- A value that no longer exists in this book would show an empty list; drop it.
   if filter.armor and not Present(options.armor, filter.armor) then filter.armor = nil end
   if filter.slot and not Present(options.slot, filter.slot) then filter.slot = nil end
@@ -1028,8 +994,7 @@ local function Draw(book, source, info)
     filter.category = nil
   end
 
-  layoutSkill = skill
-  local layout = UI.Layout(book.ids, filter, Collapsed(skill))
+  local layout = UI.Layout(book.ids, filter, Collapsed(skill), skill)
   local shown = 0
   for i = 1, #layout do
     if layout[i].header then shown = shown + layout[i].count end
@@ -1055,6 +1020,7 @@ local function Draw(book, source, info)
   local owner = book.name or (info and info.name) or "unknown"
   if source == "ask" then owner = owner .. "  (asked, waiting for the reply)" end
   widgets.owner:SetText(owner)
+  if widgets.ownerButton then widgets.ownerButton.character = owner end
 
   local parts = { ("%d of %d recipes"):format(shown, #book.ids) }
   local summary = FilterSummary()
@@ -1084,6 +1050,7 @@ local function Message(mode, info, label, owner, text)
   }
   widgets.profession:SetText(label or "")
   widgets.owner:SetText(owner or "")
+  if widgets.ownerButton then widgets.ownerButton.character = owner end
   widgets.status:SetText(text or "")
   SyncButtons()
   SyncScroll()
@@ -1095,7 +1062,6 @@ end
 local function Reset()
   sideApplied = nil
   filter.search = ""
-  filter.role = nil
   filter.category = nil
   filter.armor = nil
   filter.slot = nil
@@ -1107,7 +1073,7 @@ end
 -- The window -----------------------------------------------------------------
 
 local function MakeWindow()
-  local win = ns.Try(CreateFrame, "Frame", "ProfLinkFrame", UIParent, BackdropTemplate())
+  local win = ns.Try(CreateFrame, "Frame", "LinkProfFrame", UIParent, BackdropTemplate())
   if not win then return nil end
   win:SetWidth(FRAME_WIDTH)
   win:SetHeight(HEIGHT)
@@ -1126,9 +1092,9 @@ local function MakeWindow()
   if type(special) == "table" then
     local found = false
     for _, name in ipairs(special) do
-      if name == "ProfLinkFrame" then found = true end
+      if name == "LinkProfFrame" then found = true end
     end
-    if not found then table.insert(special, "ProfLinkFrame") end
+    if not found then table.insert(special, "LinkProfFrame") end
   end
 
   Fill(win, 0.02, 0.02, 0.03, 0.94)
@@ -1205,6 +1171,20 @@ function Build()
   widgets.status:SetPoint("BOTTOMLEFT", SIDEBAR + 12, 14)
   widgets.status:SetTextColor(0.8, 0.8, 0.8)
 
+  -- The owner's name is also the button that starts a whisper to them: right-clicking the
+  -- name at the top of the window is the same gesture as right-clicking them in the list.
+  local ownerButton = ns.Try(CreateFrame, "Button", "LinkProfOwnerButton", frame)
+  if ownerButton then
+    ownerButton:SetPoint("TOPLEFT", SIDEBAR + 12, -50)
+    ownerButton:SetWidth(260)
+    ownerButton:SetHeight(14)
+    ownerButton:RegisterForClicks("RightButtonUp")
+    ownerButton:SetScript("OnClick", function(self, button)
+      if button == "RightButton" then Tell(self.character) end
+    end)
+    widgets.ownerButton = ownerButton
+  end
+
   -- Filters, along the top, in the order they are used.
   local searchLabel = MakeLabel(frame, "GameFontNormalSmall", "Search", SIDEBAR + 12, -77)
   searchLabel:SetWidth(44)
@@ -1228,21 +1208,17 @@ function Build()
     controls.searchLabel = searchLabel
   end
 
-  controls.role = Select(frame, "ProfLinkRole", SIDEBAR + 190, -72, 90, RoleEntries,
-    function() return ROLE_TEXT[filter.role or "all"] end,
-    function(value) filter.role = (value ~= "all") and value or nil; UI.Refresh() end)
-
-  controls.category = Select(frame, "ProfLinkCategory", SIDEBAR + 300, -72, 110, function()
+  controls.category = Select(frame, "LinkProfCategory", SIDEBAR + 300, -72, 110, function()
     return ValueEntries("All categories", OptionsOf().categories)
   end, function() return filter.category or "All categories" end,
     function(value) filter.category = (value ~= "all") and value or nil; UI.Refresh() end)
 
-  controls.armor = Select(frame, "ProfLinkArmor", SIDEBAR + 12, -104, 90, function()
+  controls.armor = Select(frame, "LinkProfArmor", SIDEBAR + 12, -104, 90, function()
     return ValueEntries("All armor", OptionsOf().armor)
   end, function() return filter.armor or "All armor" end,
     function(value) filter.armor = (value ~= "all") and value or nil; UI.Refresh() end)
 
-  controls.slot = Select(frame, "ProfLinkSlot", SIDEBAR + 122, -104, 100, function()
+  controls.slot = Select(frame, "LinkProfSlot", SIDEBAR + 122, -104, 100, function()
     return ValueEntries("All slots", OptionsOf().slot, SlotText)
   end, function() return SlotText(filter.slot) or "All slots" end,
     function(value) filter.slot = (value ~= "all") and value or nil; UI.Refresh() end)
@@ -1255,7 +1231,7 @@ function Build()
     controls.reset = reset
   end
 
-  local scroll = ScrollArea(frame, "ProfLinkScroll")
+  local scroll = ScrollArea(frame, "LinkProfScroll")
   if not scroll then return nil end
   scroll:SetPoint("TOPLEFT", SIDEBAR + 12, -140)
   scroll:SetPoint("BOTTOMRIGHT", -26, 34)
@@ -1267,7 +1243,7 @@ function Build()
   -- is on screen whenever the window is.
   -- Find a recipe anywhere: who has it, in which profession. That is the question the addon
   -- exists to answer, so it sits above the column that lists the owners.
-  local sideSearch = ns.Try(CreateFrame, "EditBox", "ProfLinkSideSearch", frame,
+  local sideSearch = ns.Try(CreateFrame, "EditBox", "LinkProfSideSearch", frame,
     "InputBoxTemplate")
   if sideSearch then
     sideSearch:SetPoint("TOPLEFT", 8, -34)
@@ -1298,7 +1274,7 @@ function Build()
     controls.sideClear = AddClearButton(sideSearch)
   end
 
-  local side = ScrollArea(frame, "ProfLinkSideScroll")
+  local side = ScrollArea(frame, "LinkProfSideScroll")
   if side then
     side:SetPoint("TOPLEFT", 8, -58)
     side:SetPoint("TOPRIGHT", -(WIDTH + 22), -58)
@@ -1461,7 +1437,7 @@ end
 
 -- Starting a whisper, the way the client does it: ChatFrameUtil on modern clients,
 -- ChatFrame_SendTell on this one, and opening the box as the last resort.
-local function Tell(name)
+Tell = function(name)
   if type(name) ~= "string" or name == "" or name:sub(1, 1) == "#" then return end
   local util = rawget(_G, "ChatFrameUtil")
   local send = (util and rawget(util, "SendTell")) or rawget(_G, "ChatFrame_SendTell")
@@ -1498,7 +1474,7 @@ SidebarDraw = function()
     local row = rows[i]
     local widget = sideRows[i]
     if not widget then
-      widget = ns.Try(CreateFrame, "Button", "ProfLinkSideRow" .. i, sideContent)
+      widget = ns.Try(CreateFrame, "Button", "LinkProfSideRow" .. i, sideContent)
       if not widget then return end
       widget:SetWidth(SIDEBAR - 40)
       -- Right-click shares; a button only listens for the left one until told otherwise.
@@ -1518,6 +1494,22 @@ SidebarDraw = function()
       local sub = widget:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
       sub:SetJustifyH("LEFT")
       widget.sub = sub
+      -- Forgetting a character: a small x on their row. It has to be its own button - the
+      -- row's own click is the collapse toggle, and a row that is also a delete button
+      -- would be deleted by the first click on it.
+      local del = ns.Try(CreateFrame, "Button", nil, widget)
+      if del then
+        del:SetWidth(16)
+        del:SetHeight(16)
+        del:SetPoint("TOPRIGHT", widget, "TOPRIGHT", -2, 0)
+        del:RegisterForClicks("LeftButtonUp")
+        local mark = del:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        mark:SetPoint("CENTER", 0, 0)
+        mark:SetText("x")
+        mark:SetTextColor(0.7, 0.55, 0.55)
+        del:Hide()
+      end
+      widget.del = del
       sideRows[i] = widget
     end
 
@@ -1531,6 +1523,7 @@ SidebarDraw = function()
     widget.arrow:Hide()
     widget.icon:Hide()
     widget.sub:Hide()
+    if widget.del then widget.del:Hide() end
     widget.font:SetTextColor(0.85, 0.85, 0.85)
 
     local height = SIDE_ROW
@@ -1555,6 +1548,21 @@ SidebarDraw = function()
         end
         ToggleSidebar(row.key)
       end)
+      if row.kind == "head" and widget.del then
+        widget.del:Show()
+        widget.del:SetScript("OnClick", function()
+          local name = row.text or "?"
+          ShowMenu(widget.del, {
+            { text = "Delete " .. name, value = "delete" },
+            { text = "Cancel", value = "cancel" },
+          }, function(pick)
+            if pick ~= "delete" then return end
+            ns.Store.Remove(row.guid)
+            if state and state.info and state.info.guid == row.guid then state = nil end
+            UI.ShowBrowser()
+          end)
+        end)
+      end
     elseif row.kind == "result" then
       -- Two lines: the recipe on top, the owner under it. Side by side they overlapped in a
       -- 190px column and neither could be read.
@@ -1565,7 +1573,12 @@ SidebarDraw = function()
       widget.sub:SetPoint("TOPLEFT", 4, -15)
       widget.sub:SetText(row.who)
       widget.sub:Show()
-      widget:SetScript("OnClick", function()
+      widget:SetScript("OnClick", function(_, button)
+        -- A search hit belongs to somebody: right-clicking it starts the whisper.
+        if button == "RightButton" then
+          Tell(row.name)
+          return
+        end
         -- Reset first: another filter (a role, a slot) would hide the recipe the row names.
         Reset()
         UI.Show({ name = row.name, skill = row.skill, guid = row.guid }, row.book)
@@ -1615,7 +1628,7 @@ function UI.Show(info, book)
 end
 
 -- The browser: the window with the books column, no chat link needed. This is what the
--- minimap button and /pl mine open.
+-- minimap button and /lp mine open.
 function UI.ShowBrowser()
   if not Build() then return end
   CloseMenu()
@@ -1684,7 +1697,7 @@ function UI.ShowUnknown(info)
   CloseMenu()
   Message("unknown", info, ns.Data.SkillName(info and info.skill),
     (info and info.name) or "that player",
-    "nothing stored for this profession yet. If they run ProfLink, click again while they "
+    "nothing stored for this profession yet. If they run LinkProf, click again while they "
     .. "are online; otherwise ask them to send the list.")
 end
 
@@ -1693,7 +1706,7 @@ function UI.Hide()
   if frame then frame:Hide() end
 end
 
--- What this client actually supports, for /pl debug.
+-- What this client actually supports, for /lp debug.
 function UI.Diagnostics()
   local probe = frame and frame:CreateTexture(nil, "BACKGROUND")
   return ("ui: backdrop=%s colortexture=%s template=%s dropdown=%s"):format(
@@ -1708,7 +1721,7 @@ function UI.IsShown()
   return frame ~= nil and frame:IsShown()
 end
 
--- The book on screen, for /pl items.
+-- The book on screen, for /lp items.
 function UI.Controls()
   return controls
 end
@@ -1745,7 +1758,6 @@ function UI.LayoutDump()
   Add("divider", widgets.divider)
   Add("thumb", widgets.scroll and widgets.scroll.thumb)
   Add("search", controls.search)
-  Add("role", controls.role)
   Add("category", controls.category)
   Add("armor", controls.armor)
   Add("slot", controls.slot)
@@ -1754,6 +1766,16 @@ end
 
 UI.Build = Build
 UI.ScrollBy = ScrollBy
+
+-- Forget the window: the tests call this between cases, and a reload must not keep the
+-- previous book's skill line or its cached sections around.
+function UI.ResetState()
+  state = nil
+  filter.search, filter.category, filter.armor, filter.slot = "", nil, nil, nil
+  for key in pairs(categoryCache) do categoryCache[key] = nil end
+  for key in pairs(tags) do tags[key] = nil end
+  sideTerm, sideApplied = nil, nil
+end
 
 -- What a recipe costs, on the row it belongs to ---------------------------------
 
@@ -1782,7 +1804,7 @@ UI.Money = Money
 local scratchTip
 local function Scratch()
   if scratchTip then return scratchTip end
-  local tip = ns.Try(CreateFrame, "GameTooltip", "ProfLinkScratchTip", UIParent)
+  local tip = ns.Try(CreateFrame, "GameTooltip", "LinkProfScratchTip", UIParent)
   if not tip then return nil end
   ns.Try(tip.SetOwner, tip, UIParent, "ANCHOR_NONE")
   scratchTip = tip
@@ -1847,8 +1869,8 @@ function UI.ItemLines(tip, itemID)
   if count < 1 then return false end
   -- Line 1 is the item's own name, which the recipe tooltip already printed.
   for i = 2, count do
-    local left = rawget(_G, "ProfLinkScratchTipTextLeft" .. i)
-    local right = rawget(_G, "ProfLinkScratchTipTextRight" .. i)
+    local left = rawget(_G, "LinkProfScratchTipTextLeft" .. i)
+    local right = rawget(_G, "LinkProfScratchTipTextRight" .. i)
     local text = left and ns.Try(left.GetText, left)
     if type(text) == "string" and text ~= "" then
       local other = right and ns.Try(right.GetText, right)
@@ -1868,7 +1890,7 @@ function UI.RecipeTip(anchor, recipeID)
   tip:SetOwner(anchor, "ANCHOR_RIGHT")
 
   local name = ns.Item.RecipeName(recipeID) or tostring(recipeID)
-  local skill = (state and state.skill) or (state.book and state.book.skill)
+  local skill = state and ((state.skill) or (state.book and state.book.skill))
   local skillName = skill and ns.Data.SkillName(skill)
   tip:AddLine(skillName and (skillName .. ": " .. name) or name, 1, 0.82, 0.4)
 
@@ -1880,7 +1902,7 @@ function UI.RecipeTip(anchor, recipeID)
     UI.ItemLines(tip, item.itemID)
   end
 
-  local details = ns.Item.Details(recipeID, state.book and state.book.meta)
+  local details = ns.Item.Details(recipeID, state and state.book and state.book.meta)
   -- What the recipe does, before anything about its cost: "Permanently enchants boots to
   -- increase Stamina by 7." An enchant has no item, so without this the tooltip said nothing
   -- about the enchant itself.

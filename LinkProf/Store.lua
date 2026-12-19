@@ -1,7 +1,7 @@
 -- What we know about other players: per GUID, per skill line, a recipe list.
 --
---   ProfLinkDB.players[guid] = {
---     name = "Makira", realm = "", seen = <epoch>,
+--   LinkProfDB.players[guid] = {
+--     name = "Maren", realm = "", seen = <epoch>,
 --     books = {
 --       [171] = { rank = 300, max = 300, ids = { 2259, ... }, ts = <epoch>, src = "scan" },
 --     },
@@ -58,8 +58,13 @@ function Store.Name(guid)
   if player and player.name and player.name ~= "" then
     return player.realm and player.realm ~= "" and (player.name .. "-" .. player.realm) or player.name
   end
-  -- The client may know the GUID even when we have never stored a name for it.
+  -- The client may know the GUID even when we have never stored a name for it. Both spellings
+  -- exist: the old global, and the namespaced one on clients that moved it.
   local info = rawget(_G, "GetPlayerInfoByGUID")
+  if not info then
+    local api = rawget(_G, "C_PlayerInfo")
+    info = api and rawget(api, "GetPlayerInfoByGUID")
+  end
   if info then
     local _, _, _, _, _, _, name, realm = ns.Try(info, guid)
     if name and name ~= "" then
@@ -100,6 +105,18 @@ function Store.DisplayName(guid, player)
   local name = Store.Name(guid)
   if name then return name end
   return "#" .. tostring(guid):sub(-6)
+end
+
+-- Forgetting someone: their books go with them. The account list is left alone - a
+-- character of ours that logs in again puts itself back, and forgetting it from the list
+-- should not make it stop being one of ours.
+function Store.Remove(guid)
+  if not ns.Link.IsGUID(guid) then return false end
+  local db = DB()
+  if type(db.players) ~= "table" or db.players[guid] == nil then return false end
+  db.players[guid] = nil
+  ns.Fire("LinkProf_StoreChanged", guid)
+  return true
 end
 
 function Store.Get(guid, skill)
@@ -189,7 +206,7 @@ function Store.Put(guid, skill, book)
 
   player.books[skill] = record
   player.seen = ns.Now()
-  ns.Fire("ProfLink_StoreChanged", guid, skill)
+  ns.Fire("LinkProf_StoreChanged", guid, skill)
   return true
 end
 

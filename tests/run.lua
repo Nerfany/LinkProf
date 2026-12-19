@@ -1,4 +1,4 @@
--- Headless tests for ProfLink. Run from the repo root:
+-- Headless tests for LinkProf. Run from the repo root:
 --     lua tests/run.lua
 -- The client is stubbed by tests/wow.lua; everything below exercises our own logic.
 
@@ -37,7 +37,7 @@ local function test(name, fn)
 end
 
 -- Load the addon the way the client does: every file with the addon name as "...".
-local ADDON = "ProfLink"
+local ADDON = "LinkProf"
 local FILES = {
   "Core.lua", "Data.lua", "Link.lua", "Store.lua", "Item.lua", "Scan.lua",
   "Sync.lua", "Click.lua", "UI.lua", "Commands.lua", "Entry.lua",
@@ -63,6 +63,9 @@ local function ready()
   if ns.Item.Reset then ns.Item.Reset() end
   wow.fire("ADDON_LOADED", ADDON)
   ns.Sync.Reset()
+  -- The window's state is module-level and would otherwise carry the previous test's book
+  -- and its skill line into the next one.
+  if ns.UI.ResetState then ns.UI.ResetState() end
 end
 
 local OWN = "Player-1-00000001"
@@ -161,8 +164,8 @@ end)
 
 test("store: names, counting and the recipe index", function()
   ready()
-  ns.Store.Remember(OTHER, "Makira", "TestRealm")
-  eq(ns.Store.Name(OTHER), "Makira-TestRealm", "name with realm")
+  ns.Store.Remember(OTHER, "Maren", "TestRealm")
+  eq(ns.Store.Name(OTHER), "Maren-TestRealm", "name with realm")
   ns.Store.Put(OTHER, 171, { ids = { 2259, 3101 }, src = "sync" })
   ns.Store.Put(OWN, 164, { ids = { 2018 }, src = "scan" })
   local players, books, recipes = ns.Store.Count()
@@ -182,10 +185,10 @@ local function capture()
   end
 end
 
-test("sync: hello marks a player as running ProfLink", function()
+test("sync: hello marks a player as running LinkProf", function()
   ready()
   capture()
-  ns.Sync.OnMessage("PROFLINK", "H " .. OTHER .. " 171:300:300,164:250:300", "GUILD", "Makira")
+  ns.Sync.OnMessage("LINKPROF", "H " .. OTHER .. " 171:300:300,164:250:300", "GUILD", "Maren")
   eq(ns.Sync.Known(OTHER), true, "known")
   eq(ns.Store.Get(OTHER, 171).rank, 300, "alchemy rank")
   eq(ns.Store.Get(OTHER, 164).rank, 250, "blacksmithing rank")
@@ -200,7 +203,7 @@ test("sync: a request for our own book is answered in chunks", function()
   for i = 1, 300 do ids[i] = 1000 + i end
   ns.Store.Put(OWN, 164, { rank = 300, max = 300, ids = ids, src = "scan" })
   sent = {} -- ignore the copy the store change sent on its own
-  ns.Sync.OnMessage("PROFLINK", "Q " .. OWN .. " 164", "GUILD", "Makira")
+  ns.Sync.OnMessage("LINKPROF", "Q " .. OWN .. " 164", "GUILD", "Maren")
   for _ = 1, 20 do wow.clock(1000) end
 
   check(#sent > 1, "more than one chunk")
@@ -208,7 +211,7 @@ test("sync: a request for our own book is answered in chunks", function()
   local assembled = {}
   for _, message in ipairs(sent) do
     eq(#message.text <= 250, true, "chunk fits the client limit")
-    eq(message.prefix, "PROFLINK", "prefix")
+    eq(message.prefix, "LINKPROF", "prefix")
     eq(message.channel, "GUILD", "channel")
     local g, s, rank, max, seq, count, payload =
       message.text:match("^B (Player%-%d+%-%x+) (%d+) (%d+) (%d+) (%d+)/(%d+) (.*)$")
@@ -227,9 +230,9 @@ end)
 
 test("sync: a book split over several messages is reassembled", function()
   ready()
-  ns.Sync.OnMessage("PROFLINK", "B " .. OTHER .. " 171 300 300 1/2 2259,3101", "GUILD", "Makira")
+  ns.Sync.OnMessage("LINKPROF", "B " .. OTHER .. " 171 300 300 1/2 2259,3101", "GUILD", "Maren")
   eq(ns.Store.Has(OTHER, 171), false, "incomplete book is not stored")
-  ns.Sync.OnMessage("PROFLINK", "B " .. OTHER .. " 171 300 300 2/2 3464", "GUILD", "Makira")
+  ns.Sync.OnMessage("LINKPROF", "B " .. OTHER .. " 171 300 300 2/2 3464", "GUILD", "Maren")
   local book = ns.Store.Get(OTHER, 171)
   eq(#book.ids, 3, "reassembled")
   eq(book.ids[3], 3464, "order kept")
@@ -237,22 +240,22 @@ end)
 
 test("sync: malformed books are refused", function()
   ready()
-  ns.Sync.OnMessage("PROFLINK", "B " .. OTHER .. " 171 300 300 1/1 2259,abc", "GUILD", "Makira")
+  ns.Sync.OnMessage("LINKPROF", "B " .. OTHER .. " 171 300 300 1/1 2259,abc", "GUILD", "Maren")
   eq(ns.Store.Has(OTHER, 171), false, "non-numeric recipe")
-  ns.Sync.OnMessage("PROFLINK", "B " .. OTHER .. " 171 300 300 3/2 2259", "GUILD", "Makira")
+  ns.Sync.OnMessage("LINKPROF", "B " .. OTHER .. " 171 300 300 3/2 2259", "GUILD", "Maren")
   eq(ns.Store.Has(OTHER, 171), false, "sequence out of range")
-  ns.Sync.OnMessage("PROFLINK", "B " .. OTHER .. " 171 300 300 1/1 ,2259", "GUILD", "Makira")
+  ns.Sync.OnMessage("LINKPROF", "B " .. OTHER .. " 171 300 300 1/1 ,2259", "GUILD", "Maren")
   eq(ns.Store.Has(OTHER, 171), false, "leading comma")
-  ns.Sync.OnMessage("PROFLINK", "X " .. OTHER, "GUILD", "Makira")
+  ns.Sync.OnMessage("LINKPROF", "X " .. OTHER, "GUILD", "Maren")
   eq(ns.Store.Known(OTHER), false, "unknown message kind")
 end)
 
 test("sync: a message cannot file a book under another player's guid", function()
   ready()
-  ns.Store.Remember(OTHER, "Makira")
-  ns.Sync.OnMessage("PROFLINK", "H " .. OTHER .. " 171:300:300", "GUILD", "Impostor")
+  ns.Store.Remember(OTHER, "Maren")
+  ns.Sync.OnMessage("LINKPROF", "H " .. OTHER .. " 171:300:300", "GUILD", "Impostor")
   eq(ns.Store.Get(OTHER, 171), nil, "ignored from the wrong name")
-  ns.Sync.OnMessage("PROFLINK", "H " .. OTHER .. " 171:300:300", "GUILD", "Makira")
+  ns.Sync.OnMessage("LINKPROF", "H " .. OTHER .. " 171:300:300", "GUILD", "Maren")
   eq(ns.Store.Get(OTHER, 171).rank, 300, "accepted from the right name")
 end)
 
@@ -273,7 +276,7 @@ end)
 
 test("sync: our own messages are ignored", function()
   ready()
-  ns.Sync.OnMessage("PROFLINK", "H " .. OWN .. " 171:300:300", "GUILD", "Tester")
+  ns.Sync.OnMessage("LINKPROF", "H " .. OWN .. " 171:300:300", "GUILD", "Tester")
   eq(ns.Store.Known(OWN), false, "own hello ignored")
 end)
 
@@ -291,13 +294,13 @@ end)
 
 test("commands: who and dump print", function()
   ready()
-  ns.Store.Remember(OTHER, "Makira")
+  ns.Store.Remember(OTHER, "Maren")
   ns.Store.Put(OTHER, 171, { ids = { 2259 }, src = "sync" })
   _G.GetSpellInfo = function(id) return id == 2259 and "Flask of the Titans" or nil end
   ns.Commands.Handler("who flask")
   local messages = _G.DEFAULT_CHAT_FRAME.messages
   eq(#messages, 1, "one line")
-  check(messages[1]:find("Makira", 1, true) ~= nil, "names the player")
+  check(messages[1]:find("Maren", 1, true) ~= nil, "names the player")
   check(messages[1]:find("Flask of the Titans", 1, true) ~= nil, "names the recipe")
 
   _G.DEFAULT_CHAT_FRAME.messages = {}
@@ -311,7 +314,7 @@ end)
 
 test("scan: a pending click goes stale instead of hijacking a later window", function()
   ready()
-  ns.Store.Remember(OTHER, "Makira")
+  ns.Store.Remember(OTHER, "Maren")
   ns.Scan.Pending(OTHER, 171)
   for _ = 1, 300 do wow.clock(1000) end
   _G.IsTradeSkillLinked = function() return true, "Bob" end
@@ -335,9 +338,9 @@ end)
 
 test("sync: a chunk cannot downgrade the rank the others carry", function()
   ready()
-  ns.Store.Remember(OTHER, "Makira")
-  ns.Sync.OnMessage("PROFLINK", "B " .. OTHER .. " 171 1 1 2/2 3464", "GUILD", "Makira")
-  ns.Sync.OnMessage("PROFLINK", "B " .. OTHER .. " 171 300 300 1/2 2259", "GUILD", "Makira")
+  ns.Store.Remember(OTHER, "Maren")
+  ns.Sync.OnMessage("LINKPROF", "B " .. OTHER .. " 171 1 1 2/2 3464", "GUILD", "Maren")
+  ns.Sync.OnMessage("LINKPROF", "B " .. OTHER .. " 171 300 300 1/2 2259", "GUILD", "Maren")
   local book = ns.Store.Get(OTHER, 171)
   eq(book.rank, 300, "rank kept")
   eq(book.max, 300, "max kept")
@@ -352,37 +355,12 @@ test("sync: a request flood costs one book and cannot grow the queue", function(
   ns.Store.Put(OWN, 171, { rank = 300, max = 300, ids = ids, src = "scan" })
   local sent = 0
   _G.SendAddonMessage = function() sent = sent + 1 end
-  for _ = 1, 200 do ns.Sync.OnMessage("PROFLINK", "Q " .. OWN .. " 171", "GUILD", "Makira") end
+  for _ = 1, 200 do ns.Sync.OnMessage("LINKPROF", "Q " .. OWN .. " 171", "GUILD", "Maren") end
   for _ = 1, 4 do wow.clock(1000) end
   check(sent <= 8, "sent " .. sent .. " messages for 200 identical requests")
 end)
 
-test("item: stat text decides the role", function()
-  ready()
-  eq(ns.Item.Classify("+12 Defense Rating\n+20 Stamina"), "tank", "defense -> tank")
-  eq(ns.Item.Classify("+12 Intellect\n+10 Spirit"), "healer", "int+spirit -> healer")
-  eq(ns.Item.Classify("+12 Intellect\n+8 Spell Power"), "caster", "int -> caster")
-  eq(ns.Item.Classify("+20 Strength"), "melee", "strength -> melee")
-  eq(ns.Item.Classify("+20 Agility"), "melee", "agility -> melee")
-  eq(ns.Item.Classify("Use: teleports you"), nil, "no stats -> no role")
-end)
-
-test("item: mp5 is mana, so it tags healer and caster", function()
-  ready()
-  local tags = ns.Item.Tags("+12 Mana per 5 Sec.")
-  eq(tags.healer, true, "healers wear mp5")
-  eq(tags.caster, true, "so do shamans of every spec")
-  eq(ns.Item.Classify("+12 Mana per 5 Sec."), "healer", "primary is healer")
-end)
-
-test("item: strength on tank gear does not also make it melee", function()
-  ready()
-  local tags = ns.Item.Tags("+20 Strength\n+15 Defense Rating")
-  eq(tags.tank, true, "tank")
-  eq(tags.melee, nil, "not melee")
-end)
-
-test("item: a recipe resolves to its output item, role, armor and slot", function()
+test("item: a recipe resolves to its output item, armor and slot", function()
   ready()
   wow.installClientData()
   wow.recipeItem[7411] = 1234
@@ -392,7 +370,6 @@ test("item: a recipe resolves to its output item, role, armor and slot", functio
   wow.tooltip["item:1234:0:0:0:0:0:0:0"] = { "+6 Strength", "+9 Stamina" }
   local item = ns.Item.For(7411)
   eq(item.name, "Runed Copper Belt", "item name")
-  eq(item.role, "melee", "role from the tooltip")
   eq(item.armor, "Plate", "armor class")
   eq(item.slot, "Waist", "slot")
 end)
@@ -404,37 +381,6 @@ test("item: an enchant has no item, so its name gives the slot", function()
   wow.tooltip[1234] = { "+15 Intellect", "+15 Spirit" }
   local item = ns.Item.For(1234)
   eq(item.loc, "INVTYPE_CHEST", "slot from the name")
-  eq(item.role, "healer", "role from the spell tooltip")
-end)
-
-test("filter: role keeps only that role, and no filter keeps everything", function()
-  ready()
-  wow.installClientData()
-  wow.recipeItem[1] = 11
-  wow.items[11] = {
-    name = "Tank Plate", class = "Armor", sub = "Plate", loc = "INVTYPE_CHEST",
-  }
-  wow.tooltip["item:11:0:0:0:0:0:0:0"] = { "+10 Defense Rating" }
-  wow.recipeItem[2] = 22
-  wow.items[22] = {
-    name = "Caster Robe", class = "Armor", sub = "Cloth", loc = "INVTYPE_CHEST",
-  }
-  wow.tooltip["item:22:0:0:0:0:0:0:0"] = { "+10 Intellect" }
-  eq(ns.UI.Matches(1, { role = "tank" }), true, "tank kept")
-  eq(ns.UI.Matches(2, { role = "tank" }), false, "caster dropped")
-  eq(ns.UI.Matches(2, { role = "healer" }), false, "an Intellect robe is not a healer item")
-  eq(ns.UI.Matches(1, {}), true, "no filter keeps everything")
-end)
-
-test("filter: a caster filter keeps an mp5 item", function()
-  ready()
-  wow.installClientData()
-  wow.recipeItem[3] = 33
-  wow.items[33] = { name = "Mail of the Tide", class = "Armor", sub = "Mail" }
-  wow.tooltip["item:33:0:0:0:0:0:0:0"] = { "+12 Mana per 5 Sec.", "+9 Intellect" }
-  eq(ns.UI.Matches(3, { role = "caster" }), true, "caster keeps it")
-  eq(ns.UI.Matches(3, { role = "healer" }), true, "healer keeps it too")
-  eq(ns.UI.Matches(3, { role = "melee" }), false, "melee drops it")
 end)
 
 test("layout: groups by category, heading first, with a count", function()
@@ -483,111 +429,55 @@ test("layout: a filter narrows the rows, never the headings", function()
   eq(#layout, 3, "heading plus both rows")
 end)
 
-test("role: an elixir's effect text decides who it is for", function()
-  ready()
-  wow.installClientData()
-  wow.spells[9] = "Mageblood Elixir"
-  wow.recipeItem[9] = 99
-  wow.items[99] = { name = "Mageblood Elixir", class = "Consumable", sub = "Elixir" }
-  -- only the recipe tooltip is readable; the item itself was never cached
-  wow.tooltip[9] = { "Use: Increases Spirit by 30 and mana per 5 sec by 10." }
-  local item = ns.Item.For(9)
-  eq(item.roles.healer, true, "healer")
-  eq(item.roles.caster, true, "caster")
-  eq(ns.UI.Matches(9, { role = "healer" }), true, "shows under healer")
-end)
-
-test("role: a spell-power flask counts for healers too", function()
-  ready()
-  wow.installClientData()
-  wow.spells[12] = "Flask of the Frost Wyrm"
-  wow.recipeItem[12] = 46376
-  wow.items[46376] = {
-    name = "Flask of the Frost Wyrm", class = "Consumable", sub = "Flask",
-  }
-  wow.tooltip[12] = { "Use: Increases spell power by 125 for 1 hour." }
-  local item = ns.Item.For(12)
-  eq(item.roles.caster, true, "caster")
-  eq(item.roles.healer, true, "healer, because a flask is not gear")
-  eq(ns.UI.Matches(12, { role = "healer" }), true, "shows under healer")
-end)
-
-test("role: a transmute has no stat words and no role", function()
-  ready()
-  wow.installClientData()
-  wow.spells[13] = "Transmute: Titanium"
-  wow.recipeItem[13] = 41163
-  wow.items[41163] = { name = "Titanium Bar", class = "Trade Goods", sub = "Metal & Stone" }
-  local item = ns.Item.For(13)
-  eq(item.unknown, true, "nothing readable")
-  eq(item.role, nil, "no role")
-end)
-
-test("role: a recipe with no readable stats is not hidden by a role filter", function()
-  ready()
-  wow.installClientData()
-  wow.spells[10] = "Mysterious Potion"
-  wow.recipeItem[10] = 100
-  wow.items[100] = { name = "Mysterious Potion", class = "Consumable", sub = "Potion" }
-  local item = ns.Item.For(10)
-  eq(item.unknown, true, "nothing readable")
-  eq(ns.UI.Matches(10, { role = "healer" }), true, "kept anyway")
-end)
-
-test("ui: the role dropdown opens and a pick filters the list", function()
+test("ui: the category dropdown opens and a pick filters the list", function()
   ready()
   wow.installClientData()
   wow.recipeItem[1] = 11
   wow.items[11] = { name = "Tank Plate", class = "Armor", sub = "Plate" }
-  wow.tooltip["item:11:0:0:0:0:0:0:0"] = { "+10 Defense Rating" }
   wow.recipeItem[2] = 22
   wow.items[22] = { name = "Caster Robe", class = "Armor", sub = "Cloth" }
-  wow.tooltip["item:22:0:0:0:0:0:0:0"] = { "+10 Intellect" }
 
-  local info = { guid = OTHER, skill = 171, name = "Makira" }
-  ns.UI.Show(info, { skill = 171, ids = { 1, 2 }, name = "Makira" })
+  local info = { guid = OTHER, skill = 171, name = "Maren" }
+  ns.UI.Show(info, { skill = 171, ids = { 1, 2 }, name = "Maren" })
   eq(ns.UI.State(), "book", "window is up")
 
   -- The client's own dropdown widget, so this is what the game draws.
-  local role = wow.frames.ProfLinkRole
-  eq(role ~= nil, true, "role dropdown exists")
-  eq(role.style, "DROPDOWN", "built as a DropdownButton")
-  eq(role.text, "All roles", "and shows the current filter")
+  local dd = wow.frames.LinkProfCategory
+  eq(dd ~= nil, true, "category dropdown exists")
+  eq(dd.style, "DROPDOWN", "built as a DropdownButton")
+  eq(dd.text, "All categories", "and shows the current filter")
 
   -- What the client does when the dropdown is opened: the generator adds the rows.
-  local root = role:OpenMenu()
-  -- This book has a tank piece and a caster piece, so those are the roles offered: a role
-  -- that selects nothing is not worth a row.
-  eq(#root.radios, 3, "All roles, Tank and Caster DPS")
+  local root = dd:OpenMenu()
+  eq(#root.radios, 3, "All categories, Plate and Cloth")
   eq(root.radios[1].isSelected(), true, "the current filter is the one marked")
-  eq(root.radios[3].text, "Caster DPS", "the caster row")
   root.radios[3].onClick(root.radios[3].value)
-  eq(ns.UI.filter.role, "caster", "picked caster")
-  eq(role.text, "Caster DPS", "the dropdown shows the pick")
+  eq(ns.UI.filter.category, "Cloth", "picked Cloth")
+  eq(dd.text, "Cloth", "the dropdown shows the pick")
 
-  root = role:OpenMenu()
+  root = dd:OpenMenu()
   eq(root.radios[3].isSelected(), true, "and it is marked the next time it opens")
   root.radios[2].onClick(root.radios[2].value)
-  eq(ns.UI.filter.role, "tank", "picked tank")
-  eq(role.text, "Tank", "and shows it")
+  eq(ns.UI.filter.category, "Plate", "picked Plate")
+  eq(dd.text, "Plate", "and shows it")
 end)
 
 test("ui: the filters sit above the list, and there are no page buttons", function()
   ready()
-  ns.UI.Show({ guid = OTHER, skill = 171, name = "Makira" },
-    { skill = 171, ids = { 1 }, name = "Makira" })
+  ns.UI.Show({ guid = OTHER, skill = 171, name = "Maren" },
+    { skill = 171, ids = { 1 }, name = "Maren" })
   local dump = {}
   for _, line in ipairs(ns.UI.LayoutDump()) do
     local label = line:match("^(%a+) ")
     dump[label] = line
   end
-  check(dump.role ~= nil, "role dropdown placed")
-  local roleY = tonumber(dump.role:match("(-?%d+)$"))
+  check(dump.search ~= nil, "search box placed")
+  local searchY = tonumber(dump.search:match("(-?%d+)$"))
   local scrollY = tonumber(dump.scroll:match("(-?%d+)$"))
-  check(roleY ~= nil and scrollY ~= nil, "both placed")
-  check(roleY > scrollY, "the filter row is above the list")
-  eq(wow.frames.ProfLinkPrev, nil, "no Prev button")
-  eq(wow.frames.ProfLinkNext, nil, "no Next button")
+  check(searchY ~= nil and scrollY ~= nil, "both placed")
+  check(searchY > scrollY, "the filter row is above the list")
+  eq(wow.frames.LinkProfPrev, nil, "no Prev button")
+  eq(wow.frames.LinkProfNext, nil, "no Next button")
 end)
 
 test("search: a potion matches on a partial name", function()
@@ -683,7 +573,7 @@ test("filter: search matches the item name, case-insensitively", function()
   eq(ns.UI.Matches(1, { search = "boots" }), false, "no match")
 end)
 
-test("commands: /pl link puts the link in the chat box and says so", function()
+test("commands: /lp link puts the link in the chat box and says so", function()
   ready()
   _G.GetTradeSkillLine = function() return nil end
   _G.GetCraftDisplaySkillLine = function() return "Enchanting" end
@@ -700,7 +590,7 @@ test("commands: /pl link puts the link in the chat box and says so", function()
   _G.ChatFrame_OpenChat = nil
 end)
 
-test("commands: /pl link without a profession says which command to use", function()
+test("commands: /lp link without a profession says which command to use", function()
   ready()
   _G.GetTradeSkillLine = function() return nil end
   _G.GetCraftDisplaySkillLine = nil
@@ -744,7 +634,7 @@ end)
 
 test("store: every character's books are listed for the picker", function()
   ready()
-  ns.Store.Remember(OWN, "Makira", "TestRealm")
+  ns.Store.Remember(OWN, "Maren", "TestRealm")
   ns.Store.Remember(OTHER, "Altria", "TestRealm")
   ns.Store.Put(OTHER, 171, { ids = { 1, 2 }, rank = 300, max = 300 })
   ns.Store.Put(OWN, 164, { rank = 200, max = 300 })
@@ -786,23 +676,23 @@ end)
 test("click: a link that opens nothing shows the stored book", function()
   ready()
   ns.DB.settings.nativeWait = 0
-  ns.Store.Remember(OTHER, "Makira")
+  ns.Store.Remember(OTHER, "Maren")
   ns.Store.Put(OTHER, 171, { rank = 300, max = 300, ids = { 2259, 3101 }, src = "sync" })
-  ns.Click.OnLink("trade:2259:300:300:" .. OTHER .. ":AAAA", "Makira - Alchemy", "LeftButton")
+  ns.Click.OnLink("trade:2259:300:300:" .. OTHER .. ":AAAA", "Maren - Alchemy", "LeftButton")
   local state, info = ns.UI.State()
   eq(state, "book", "shows the book")
   eq(info.guid, OTHER, "for the right player")
   eq(info.skill, 171, "and the right profession")
 end)
 
-test("click: an owner who runs ProfLink is asked for the list", function()
+test("click: an owner who runs LinkProf is asked for the list", function()
   ready()
   ns.DB.settings.nativeWait = 0
-  ns.Store.Remember(OTHER, "Makira")
-  ns.Sync.OnMessage("PROFLINK", "H " .. OTHER .. " 171:300:300", "GUILD", "Makira")
+  ns.Store.Remember(OTHER, "Maren")
+  ns.Sync.OnMessage("LINKPROF", "H " .. OTHER .. " 171:300:300", "GUILD", "Maren")
   local sent = {}
   _G.SendAddonMessage = function(_, text) sent[#sent + 1] = text end
-  ns.Click.OnLink("trade:2259:300:300:" .. OTHER .. ":AAAA", "Makira - Alchemy", "LeftButton")
+  ns.Click.OnLink("trade:2259:300:300:" .. OTHER .. ":AAAA", "Maren - Alchemy", "LeftButton")
   for _ = 1, 2 do wow.clock(1000) end
   eq(ns.UI.State(), "waiting", "waiting window")
   local asked = false
@@ -814,9 +704,9 @@ end)
 
 test("click: a native window that shows the right book is respected", function()
   ready()
-  ns.Store.Remember(OTHER, "Makira")
+  ns.Store.Remember(OTHER, "Maren")
   local info = ns.Link.Parse("trade:2259:300:300:" .. OTHER .. ":AAAA")
-  _G.IsTradeSkillLinked = function() return true, "Makira" end
+  _G.IsTradeSkillLinked = function() return true, "Maren" end
   _G.GetTradeSkillLine = function() return "Alchemy", 300, 300 end
   eq(ns.Click.NativeShows(info), true, "same book")
   _G.GetTradeSkillLine = function() return "Blacksmithing", 300, 300 end
@@ -873,7 +763,7 @@ end)
 test("entry: the minimap button opens the window", function()
   ready()
   ns.UI.Hide()
-  local button = wow.frames["ProfLinkMinimapButton"]
+  local button = wow.frames["LinkProfMinimapButton"]
   check(button ~= nil, "button exists")
   check(button.scripts.OnClick ~= nil, "and has a click handler")
   button.scripts.OnClick(button)
@@ -887,9 +777,9 @@ test("ui: a shorter list pulls the scroll back instead of showing nothing", func
   wow.installClientData()
   local ids = {}
   for i = 1, 60 do ids[i] = i end
-  ns.UI.Show({ guid = OTHER, skill = 171, name = "Makira" },
-    { skill = 171, ids = ids, name = "Makira" })
-  local scroll = wow.frames.ProfLinkScroll
+  ns.UI.Show({ guid = OTHER, skill = 171, name = "Maren" },
+    { skill = 171, ids = ids, name = "Maren" })
+  local scroll = wow.frames.LinkProfScroll
   check(scroll ~= nil, "scroll frame exists")
   -- The client sizes the frame from its anchors; the stub has to be told.
   scroll:SetHeight(340)
@@ -898,8 +788,8 @@ test("ui: a shorter list pulls the scroll back instead of showing nothing", func
   check((scroll:GetVerticalScroll() or 0) < 900, "pulled back into range")
 
   -- And switching to a book with two recipes starts at the top.
-  ns.UI.Show({ guid = OTHER, skill = 171, name = "Makira" },
-    { skill = 171, ids = { 1, 2 }, name = "Makira" })
+  ns.UI.Show({ guid = OTHER, skill = 171, name = "Maren" },
+    { skill = 171, ids = { 1, 2 }, name = "Maren" })
   eq(scroll:GetVerticalScroll() or 0, 0, "new book starts at the top")
 end)
 
@@ -928,9 +818,9 @@ test("ui: only the rows the window shows are widgets", function()
   ready()
   wow.installClientData()
   local ids = manyIDs(40)
-  ns.UI.Show({ guid = OTHER, skill = 171, name = "Makira" },
-    { skill = 171, ids = ids, name = "Makira" })
-  local content = wow.frames.ProfLinkScrollContent
+  ns.UI.Show({ guid = OTHER, skill = 171, name = "Maren" },
+    { skill = 171, ids = ids, name = "Maren" })
+  local content = wow.frames.LinkProfScrollContent
   local shown = rowStats(content)
   -- A widget per recipe is what made the frame rate drop on a 122-recipe book.
   check(shown <= 21, "a window of rows, not one per recipe: " .. shown)
@@ -942,10 +832,10 @@ test("ui: scrolling down moves the window, it does not empty it", function()
   ready()
   wow.installClientData()
   local ids = manyIDs(60)
-  ns.UI.Show({ guid = OTHER, skill = 171, name = "Makira" },
-    { skill = 171, ids = ids, name = "Makira" })
-  local scroll = wow.frames.ProfLinkScroll
-  local content = wow.frames.ProfLinkScrollContent
+  ns.UI.Show({ guid = OTHER, skill = 171, name = "Maren" },
+    { skill = 171, ids = ids, name = "Maren" })
+  local scroll = wow.frames.LinkProfScroll
+  local content = wow.frames.LinkProfScrollContent
   scroll:SetHeight(340)
   local before = content:GetHeight()
   scroll:SetVerticalScroll(600)
@@ -960,9 +850,9 @@ test("ui: the scroll thumb drags with the mouse", function()
   ready()
   wow.installClientData()
   local ids = manyIDs(60)
-  ns.UI.Show({ guid = OTHER, skill = 171, name = "Makira" },
-    { skill = 171, ids = ids, name = "Makira" })
-  local scroll = wow.frames.ProfLinkScroll
+  ns.UI.Show({ guid = OTHER, skill = 171, name = "Maren" },
+    { skill = 171, ids = ids, name = "Maren" })
+  local scroll = wow.frames.LinkProfScroll
   scroll:SetHeight(340)
   scroll._cx, scroll._cy = 0, 0
   scroll:SetVerticalScroll(0)
@@ -992,16 +882,16 @@ test("ui: a search after scrolling puts the matches on screen", function()
   wow.items[1001] = { name = "Elixir of Mighty Strength", quality = 2 }
   wow.recipeItem[1] = 1001
   local ids = manyIDs(60)
-  ns.UI.Show({ guid = OTHER, skill = 171, name = "Makira" },
-    { skill = 171, ids = ids, name = "Makira" })
-  local scroll = wow.frames.ProfLinkScroll
+  ns.UI.Show({ guid = OTHER, skill = 171, name = "Maren" },
+    { skill = 171, ids = ids, name = "Maren" })
+  local scroll = wow.frames.LinkProfScroll
   scroll:SetHeight(340)
   scroll:SetVerticalScroll(600)
 
   ns.UI.filter.search = "elix"
   ns.UI.Refresh()
   eq(scroll:GetVerticalScroll() or 0, 0, "the view is back at the top of the matches")
-  local shown = rowStats(wow.frames.ProfLinkScrollContent)
+  local shown = rowStats(wow.frames.LinkProfScrollContent)
   check(shown >= 1, "the match is placed, got " .. shown)
 
   ns.UI.filter.search = ""
@@ -1010,7 +900,7 @@ end)
 
 test("entry: the minimap button drags around the minimap and stays there", function()
   ready()
-  local button = wow.frames["ProfLinkMinimapButton"]
+  local button = wow.frames["LinkProfMinimapButton"]
   check(button ~= nil, "button exists")
 
   -- Straight east of the minimap centre: 0 degrees.
@@ -1038,7 +928,7 @@ end)
 test("entry: a drag that never moves does not overwrite the angle", function()
   ready()
   ns.DB.settings.minimapAngle = 45
-  local button = wow.frames["ProfLinkMinimapButton"]
+  local button = wow.frames["LinkProfMinimapButton"]
   button.scripts.OnDragStart(button)
   button.scripts.OnDragStop(button)
   eq(ns.DB.settings.minimapAngle, 45, "unchanged")
@@ -1181,7 +1071,7 @@ test("entry: the profession window gets its own button", function()
   ready()
   _G.TradeSkillFrame = wow.Frame("TradeSkillFrame")
   wow.fire("TRADE_SKILL_SHOW")
-  local button = wow.frames["ProfLinkTradeButton"]
+  local button = wow.frames["LinkProfTradeButton"]
   check(button ~= nil, "button exists")
   ns.Store.MarkMine(OWN, "Tester")
   ns.Store.Put(OWN, 171, { rank = 300, max = 300, ids = { 2259 }, src = "scan" })
@@ -1392,8 +1282,8 @@ test("ui: Reset sits on the last filter's row, not alone", function()
   wow.recipes[9002] = { name = "Enchant Bracer - Stats", icon = "icon", quality = 1, categoryID = 2 }
   wow.categories[1] = "Enchant Chest"
   wow.categories[2] = "Enchant Bracer"
-  ns.UI.Show({ guid = OTHER, skill = 333, name = "Makira" },
-    { skill = 333, ids = { 9001, 9002 }, name = "Makira" })
+  ns.UI.Show({ guid = OTHER, skill = 333, name = "Maren" },
+    { skill = 333, ids = { 9001, 9002 }, name = "Maren" })
   local controls = ns.UI.Controls()
   check(controls.reset ~= nil, "a reset button")
   local reset = controls.reset.points[1]
@@ -1411,11 +1301,11 @@ test("ui: clearing the column's search clears the panel's too", function()
   ns.UI.ShowBrowser()
 
   local controls = ns.UI.Controls()
-  local side = wow.frames.ProfLinkSideSearch
+  local side = wow.frames.LinkProfSideSearch
   check(side ~= nil, "the column has a search box")
   side:SetText("cru")
   side:GetScript("OnTextChanged")(side)
-  local row = wow.frames.ProfLinkSideRow1
+  local row = wow.frames.LinkProfSideRow1
   check(row ~= nil, "the result row is drawn")
   row:GetScript("OnClick")()
   check(controls.search:GetText():lower():find("crusader", 1, true) ~= nil,
@@ -1427,14 +1317,43 @@ test("ui: clearing the column's search clears the panel's too", function()
   eq(controls.search:GetText(), "", "clearing the column cleared the panel")
 end)
 
+test("ui: right-clicking a search result whispers the player it belongs to", function()
+  ready()
+  wow.installClientData()
+  wow.recipes[77] = { name = "Enchant Weapon - Crusader", icon = "icon", quality = 1 }
+  ns.Store.Remember("Player-1-DD01", "Emurya Winterchaser", "Realm")
+  ns.Store.Put("Player-1-DD01", 333, { ids = { 77 } })
+  ns.UI.ShowBrowser()
+  local side = wow.frames.LinkProfSideSearch
+  side:SetText("cru")
+  side:GetScript("OnTextChanged")(side)
+  local row = wow.frames.LinkProfSideRow1
+  check(row ~= nil, "the result row is drawn")
+  row:GetScript("OnClick")(row, "RightButton")
+  eq(wow.told, "Emurya Winterchaser", "the whisper went to the owner, full name")
+end)
+
+test("ui: right-clicking the owner's name at the top whispers them", function()
+  ready()
+  wow.installClientData()
+  ns.Store.Remember("Player-1-DD01", "Emurya Winterchaser", "Realm")
+  ns.Store.Put("Player-1-DD01", 333, { ids = { 1 } })
+  ns.UI.Show({ name = "Emurya Winterchaser", skill = 333, guid = "Player-1-DD01" },
+    ns.Store.Get("Player-1-DD01", 333))
+  local button = wow.frames.LinkProfOwnerButton
+  check(button ~= nil, "the owner name has a button")
+  button:GetScript("OnClick")(button, "RightButton")
+  eq(wow.told, "Emurya Winterchaser", "the whisper went to the character named there")
+end)
+
 test("ui: a sidebar row keeps one anchor when the list changes shape", function()
   ready()
   wow.installClientData()
   ns.Store.Remember("Player-1-CC01", "Mainchar", "Realm")
   ns.Store.Put("Player-1-CC01", 171, { ids = { 1 } })
   ns.UI.ShowBrowser()
-  local first = wow.frames.ProfLinkSideRow1
-  local second = wow.frames.ProfLinkSideRow2
+  local first = wow.frames.LinkProfSideRow1
+  local second = wow.frames.LinkProfSideRow2
   check(first ~= nil and second ~= nil, "rows exist")
   eq(#first.points, 1, "one anchor on the section row")
   eq(#second.points, 1, "one anchor on the character row")
@@ -1451,23 +1370,23 @@ test("ui: escape closes the window, like every other panel", function()
   ns.UI.ShowBrowser()
   local found = false
   for _, name in ipairs(_G.UISpecialFrames) do
-    if name == "ProfLinkFrame" then found = true end
+    if name == "LinkProfFrame" then found = true end
   end
   check(found, "the window is in UISpecialFrames")
   -- The client hides each frame it names, so the window's OnHide is the cleanup path.
-  local win = wow.frames["ProfLinkFrame"]
+  local win = wow.frames["LinkProfFrame"]
   check(win ~= nil and type(win:GetScript("OnHide")) == "function", "hiding it cleans up")
 end)
 
 test("ui: a click outside closes the menu and takes its catcher with it", function()
   ready()
   wow.installClientData()
-  local anchor = _G.CreateFrame("Frame", "ProfLinkTestAnchor", UIParent)
+  local anchor = _G.CreateFrame("Frame", "LinkProfTestAnchor", UIParent)
   local picked
   ns.UI.ShowMenu(anchor, { { text = "All roles", value = 1 }, { text = "Tank", value = 2 } },
     function(value) picked = value end, function() return 1 end)
-  local menu = wow.frames.ProfLinkMenu
-  local catcher = wow.frames.ProfLinkMenuCatcher
+  local menu = wow.frames.LinkProfMenu
+  local catcher = wow.frames.LinkProfMenuCatcher
   check(menu ~= nil and catcher ~= nil, "the menu and its catcher exist")
   check(menu:IsShown() and catcher:IsShown(), "both are up")
   -- A click anywhere else closes the menu, and the menu's OnHide is what puts the catcher
@@ -1477,7 +1396,7 @@ test("ui: a click outside closes the menu and takes its catcher with it", functi
   check(not catcher:IsShown(), "and the catcher went with it")
   eq(picked, nil, "nothing was picked")
   -- The chosen entry is the one whose radio shows as on.
-  local row = wow.frames.ProfLinkMenuButton1
+  local row = wow.frames.LinkProfMenuButton1
   check(row ~= nil, "a row was built")
   eq(row.check.texCoord[1], 0.25, "the chosen row's radio is filled")
   ns.UI.CloseMenu()
@@ -1490,16 +1409,61 @@ test("ui: cooking hides the filters that mean nothing for food", function()
   wow.recipeItem[1] = 11
   wow.items[11] = { name = "Grilled Squid", class = "Consumable", sub = "Food & Drink" }
   wow.tooltip["item:11:0:0:0:0:0:0:0"] = { "Use: Increases your Agility by 10 for 15 min." }
-  ns.UI.Show({ guid = OTHER, skill = 185, name = "Makira" },
-    { skill = 185, ids = { 1 }, name = "Makira" })
-  -- D.FILTERS, read off the client's own addons: food has no role, no armor class and no
-  -- equip slot, so those three are not offered at all.
-  eq(wow.frames.ProfLinkRole:IsShown(), false, "no role filter")
-  eq(wow.frames.ProfLinkArmor:IsShown(), false, "no armor filter")
-  eq(wow.frames.ProfLinkSlot:IsShown(), false, "no slot filter")
+  ns.UI.Show({ guid = OTHER, skill = 185, name = "Maren" },
+    { skill = 185, ids = { 1 }, name = "Maren" })
+  -- D.FILTERS, read off the client's own addons: food has no armor class and no equip slot,
+  -- so those two are not offered at all.
+  eq(wow.frames.LinkProfArmor:IsShown(), false, "no armor filter")
+  eq(wow.frames.LinkProfSlot:IsShown(), false, "no slot filter")
 end)
 
-test("ui: a book with no armor, slot or role hides those filters", function()
+test("ui: cooking's sections do not leak into another profession's filter", function()
+  ready()
+  wow.installClientData()
+  wow.recipeItem[1] = 11
+  wow.items[11] = { name = "Grilled Squid", class = "Consumable", sub = "Food & Drink" }
+  wow.tooltip["item:11:0:0:0:0:0:0:0"] = { "Use: Increases your Agility by 10 for 15 min." }
+  ns.UI.Show({ guid = OTHER, skill = 185, name = "Maren" },
+    { skill = 185, ids = { 1 }, name = "Maren" })
+  -- The same session then opens an Enchanting book: the filter is built from the book that
+  -- is on screen, not from the skill line the previous one was laid out under.
+  wow.recipeItem[2] = 22
+  wow.items[22] = { name = "Enchanted Lute", class = "Armor", sub = "Plate" }
+  ns.UI.Show({ guid = OTHER, skill = 333, name = "Maren" },
+    { skill = 333, ids = { 2 }, name = "Maren" })
+  local options = ns.UI.Options({ 2 })
+  for _, key in ipairs(options.categories) do
+    check(not key:find("Food", 1, true), "no cooking section in the enchanting filter: " .. key)
+  end
+end)
+
+test("ui: an enchanting oil is not a food, even after a cooking book was opened", function()
+  ready()
+  wow.installClientData()
+  -- Cooking first: the book whose skill line used to stay behind for the next one.
+  wow.recipeItem[1] = 11
+  wow.items[11] = { name = "Grilled Squid", class = "Consumable", sub = "Food & Drink" }
+  wow.tooltip["item:11:0:0:0:0:0:0:0"] = { "Use: Increases your Agility by 10 for 15 min." }
+  ns.UI.Show({ guid = OTHER, skill = 185, name = "Maren" },
+    { skill = 185, ids = { 1 }, name = "Maren" })
+  eq(ns.UI.Layout({ 1 }, {}, {})[1].text, "Agility Food", "cooking still gets its section")
+  -- Then Enchanting with oils: consumables the client files under Food & Drink, whose
+  -- tooltips say "mana" and "spell power".
+  wow.recipeItem[2] = 22
+  wow.items[22] = { name = "Minor Mana Oil", class = "Consumable", sub = "Food & Drink" }
+  wow.tooltip["item:22:0:0:0:0:0:0:0"] = { "Use: Restores 12 mana per 5 sec for 30 min." }
+  wow.recipes[2] = { name = "Minor Mana Oil", icon = "icon" }
+  ns.UI.Show({ guid = OTHER, skill = 333, name = "Maren" },
+    { skill = 333, ids = { 2 }, name = "Maren" })
+  local layout = ns.UI.Layout({ 2 }, {}, {})
+  local header = layout[1] and layout[1].text or ""
+  check(not header:find("Food", 1, true), "no food section on Enchanting: " .. header)
+  for _, key in ipairs(ns.UI.Options({ 2 }).categories) do
+    check(not key:find("Food", 1, true), "no food in the enchanting filter: " .. key)
+  end
+end)
+
+test("ui: a book with no armor or slot hides those filters", function()
   ready()
   wow.installClientData()
   wow.recipes[903] = { name = "Basic Campfire", icon = "icon", quality = 1 }
@@ -1551,7 +1515,7 @@ test("item: the client's description is what an enchant's tooltip shows", functi
   -- because the client answers by id.
   wow.recipes[77] = { name = "Enchant Boots - Stamina", icon = "icon", quality = 1 }
   ns.Store.Put(OTHER, 333, { ids = { 77 } })
-  ns.UI.Show({ name = "Makira", skill = 333, guid = OTHER }, ns.Store.Get(OTHER, 333))
+  ns.UI.Show({ name = "Maren", skill = 333, guid = OTHER }, ns.Store.Get(OTHER, 333))
   local tip = _G.GameTooltip
   tip.lines = {}
   ns.UI.RecipeTip(nil, 77)
@@ -1572,8 +1536,8 @@ test("ui: a cooking book captured from a link keeps its sections on a client tha
     { leftText = "Agility Food" },
     { leftText = "Use: Increases your Agility by 10 for 15 min." },
   }
-  ns.Store.Put(OTHER, 185, { name = "Nerfany", ids = { 9001 } })
-  ns.UI.Show({ guid = OTHER, skill = 185, name = "Nerfany" }, ns.Store.Get(OTHER, 185))
+  ns.Store.Put(OTHER, 185, { name = "Maren", ids = { 9001 } })
+  ns.UI.Show({ guid = OTHER, skill = 185, name = "Maren" }, ns.Store.Get(OTHER, 185))
   local layout = ns.UI.Layout({ 9001 }, {}, {})
   eq(layout[1].text, "Agility Food", "the section came from the recipe's own tooltip")
 end)
@@ -1586,8 +1550,8 @@ test("ui: search reaches the description, not just the name", function()
     { leftText = "Grilled Squid" },
     { leftText = "Use: Increases your Strength by 10 for 15 min." },
   }
-  ns.Store.Put(OTHER, 185, { name = "Nerfany", ids = { 9002 } })
-  ns.UI.Show({ guid = OTHER, skill = 185, name = "Nerfany" }, ns.Store.Get(OTHER, 185))
+  ns.Store.Put(OTHER, 185, { name = "Maren", ids = { 9002 } })
+  ns.UI.Show({ guid = OTHER, skill = 185, name = "Maren" }, ns.Store.Get(OTHER, 185))
   -- "stren" is nowhere in the food's name: it is only in what the food does.
   check(ns.UI.Matches(9002, { search = "stren" }), "a partial word from the description matches")
   eq(#ns.UI.Layout({ 9002 }, { search = "stren" }, {}), 2, "the section and its row survived")
@@ -1607,7 +1571,7 @@ test("ui: every profession's items show their own description", function()
     wow.items[itemID] = { name = "Item " .. skill, sellPrice = 100 }
     wow.tooltipInfo[itemID] = { { leftText = "Item " .. skill }, { leftText = word } }
     ns.Store.Put(OTHER, skill, { ids = { recipeID } })
-    ns.UI.Show({ name = "Makira", skill = skill, guid = OTHER }, ns.Store.Get(OTHER, skill))
+    ns.UI.Show({ name = "Maren", skill = skill, guid = OTHER }, ns.Store.Get(OTHER, skill))
     local tip = _G.GameTooltip
     tip.lines = {}
     ns.UI.RecipeTip(nil, recipeID)
@@ -1625,7 +1589,7 @@ test("ui: right-clicking a book puts a profession link in chat", function()
   ns.UI.ShowBrowser()
   local row
   for i = 1, 8 do
-    local widget = wow.frames["ProfLinkSideRow" .. i]
+    local widget = wow.frames["LinkProfSideRow" .. i]
     if widget and widget.font and widget.font:GetText() == "Alchemy (1)" then row = widget end
   end
   check(row ~= nil, "the alchemy row")
@@ -1636,14 +1600,47 @@ test("ui: right-clicking a book puts a profession link in chat", function()
   check(wow.opened:find("[Alchemy]", 1, true) ~= nil, "and the profession's name")
 end)
 
+test("store: forgetting a player removes them and their books", function()
+  ready()
+  ns.Store.Remember(OTHER, "Maren", "Realm")
+  ns.Store.Put(OTHER, 171, { ids = { 1 } })
+  check(ns.Store.Get(OTHER, 171) ~= nil, "the book is there")
+  check(ns.Store.Remove(OTHER), "removing says it did")
+  eq(ns.Store.Get(OTHER, 171), nil, "the book is gone")
+  eq(ns.Store.Player(OTHER), nil, "the player is gone")
+  check(not ns.Store.Remove(OTHER), "removing again is a no-op")
+end)
+
+test("ui: a character can be deleted from the list", function()
+  ready()
+  wow.installClientData()
+  ns.Store.Remember(OTHER, "Maren", "Realm")
+  ns.Store.Put(OTHER, 171, { ids = { 1 } })
+  ns.UI.ShowBrowser()
+  local head
+  for i = 1, 8 do
+    local widget = wow.frames["LinkProfSideRow" .. i]
+    if widget and widget.font and widget.font:GetText() == "Maren" then head = widget end
+  end
+  check(head ~= nil and head.del ~= nil, "the character row has a delete button")
+  head.del:GetScript("OnClick")()
+  local menu = wow.frames.LinkProfMenu
+  check(menu:IsShown(), "a confirmation menu is up")
+  local first = wow.frames.LinkProfMenuButton1
+  check(first ~= nil and first.label:GetText():find("Delete Maren", 1, true) ~= nil,
+    "it names the character")
+  first:GetScript("OnClick")()
+  eq(ns.Store.Player(OTHER), nil, "the character is gone from the store")
+end)
+
 test("core: a character's name is a first name and a surname", function()
   ready()
   local saved = _G.UnitName
-  _G.UnitName = function() return "Nerfany", "Dawnstrider" end
-  eq(ns.PlayerName(), "Nerfany Dawnstrider", "both halves joined")
+  _G.UnitName = function() return "Maren", "TestRealm" end
+  eq(ns.PlayerName(), "Maren TestRealm", "both halves joined")
   -- A name that already carries the surname is not joined twice.
-  _G.UnitName = function() return "Nerfany Dawnstrider" end
-  eq(ns.PlayerName(), "Nerfany Dawnstrider", "already whole")
+  _G.UnitName = function() return "Maren TestRealm" end
+  eq(ns.PlayerName(), "Maren TestRealm", "already whole")
   _G.UnitName = saved
 end)
 
@@ -1696,7 +1693,7 @@ test("ui: right-clicking a character starts a whisper", function()
   ns.UI.ShowBrowser()
   local row
   for i = 1, 8 do
-    local widget = wow.frames["ProfLinkSideRow" .. i]
+    local widget = wow.frames["LinkProfSideRow" .. i]
     if widget and widget.font and widget.font:GetText() == "Mainchar" then row = widget end
   end
   check(row ~= nil, "the character row")
@@ -1706,9 +1703,9 @@ end)
 
 test("sync: a book that arrives in chat remembers who sent it", function()
   ready()
-  ns.Store.Remember(OTHER, "Makira")
-  ns.Sync.OnMessage("PROFLINK", "B " .. OTHER .. " 171 300 300 1/1 1,2,3", "GUILD", "Makira")
-  eq(ns.Store.DisplayName(OTHER), "Makira", "the sender is the owner")
+  ns.Store.Remember(OTHER, "Maren")
+  ns.Sync.OnMessage("LINKPROF", "B " .. OTHER .. " 171 300 300 1/1 1,2,3", "GUILD", "Maren")
+  eq(ns.Store.DisplayName(OTHER), "Maren", "the sender is the owner")
 end)
 
 test("ui: the recipe tooltip reads like the profession window", function()

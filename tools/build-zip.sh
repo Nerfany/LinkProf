@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
-# Build a distributable ProfLink zip.
+# Build a distributable LinkProf zip.
 # Usage: tools/build-zip.sh [version]
-# Output: dist/ProfLink-<version>.zip containing a single ProfLink/ root folder.
+# Output: dist/LinkProf-<version>.zip containing a single LinkProf/ root folder.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-version="${1:-$(sed -n 's/^## Version: *//p' "$root/ProfLink/ProfLink.toc" | tr -d '\r')}"
-[ -n "$version" ] || { echo "no version found in ProfLink/ProfLink.toc" >&2; exit 1; }
+version="${1:-$(sed -n 's/^## Version: *//p' "$root/LinkProf/LinkProf.toc" | tr -d '\r')}"
+[ -n "$version" ] || { echo "no version found in LinkProf/LinkProf.toc" >&2; exit 1; }
 
-out="$root/dist/ProfLink-$version.zip"
+out="$root/dist/LinkProf-$version.zip"
 mkdir -p "$root/dist"
 rm -f "$out"
 
 cd "$root"
-# Zip only what the client needs: the ProfLink folder, no hidden or editor files.
+# Zip only what the client needs: the LinkProf folder, no hidden or editor files.
 if command -v zip >/dev/null 2>&1; then
-  zip -q -r -X "$out" ProfLink \
+  zip -q -r -X "$out" LinkProf \
     -x '*.DS_Store' -x '*/.*' -x '*/__pycache__/*' -x '*.zip'
 else
   python3 - "$out" <<'PY'
@@ -23,7 +23,7 @@ import sys, zipfile
 from pathlib import Path
 out = Path(sys.argv[1])
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-    for p in sorted(Path("ProfLink").rglob("*")):
+    for p in sorted(Path("LinkProf").rglob("*")):
         if p.is_file() and not any(part.startswith(".") for part in p.parts):
             z.write(p, p.as_posix())
 PY

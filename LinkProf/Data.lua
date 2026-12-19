@@ -24,22 +24,20 @@ D.SKILL_LINES = {
 
 -- Which list filters mean anything for a profession. This is read off the client's own
 -- addons, not guessed: each ForeverArtisan_<Profession> lists its categories and nothing
--- else, no client addon carries a tank/healer/caster/melee notion at all (Role is ours),
--- and the professions below have no gear to filter by armor or equip slot.
---   Alchemy 171      consumables only - a potion has no armor class, slot or role
---   Blacksmithing 164 / Leatherworking 165   all four; categories are slot-shaped
---   Cooking 185      food: no role, no armor, no slot; sections are named after the stat
+-- else, and the professions below have no gear to filter by armor or equip slot.
+--   Alchemy 171      consumables only - a potion has no armor class or slot
+--   Blacksmithing 164 / Leatherworking 165   all; categories are slot-shaped
+--   Cooking 185      food: no armor, no slot; sections are named after the stat
 --   Enchanting 333   the slot lives in the recipe name ("Enchant Chest - ..."), which is
 --                    exactly what the category already splits on
---   Engineering 202  only goggles carry stats, so a role filter selects almost nothing
---   First Aid 129    bandages: no role, armor or slot
+--   Engineering 202  only goggles carry armor
+--   First Aid 129    bandages: no armor or slot
 --   Tailoring 197    every output is cloth, so an armor filter has one value
 D.FILTERS = {
-  [171] = { role = false, armor = false, slot = false },
-  [185] = { role = false, armor = false, slot = false },
+  [171] = { armor = false, slot = false },
+  [185] = { armor = false, slot = false },
   [333] = { armor = false, slot = false },
-  [202] = { role = false },
-  [129] = { role = false, armor = false, slot = false },
+  [129] = { armor = false, slot = false },
   [197] = { armor = false },
 }
 

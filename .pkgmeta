@@ -1,4 +1,4 @@
-package-as: ProfLink
+package-as: LinkProf
 license-output: LICENSE
 manual-changelog: CHANGELOG.md
 

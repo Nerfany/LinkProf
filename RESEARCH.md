@@ -81,7 +81,7 @@ it is a whole guild-window suite, not a link fixer.
 - If the goal is **the dead link itself**, build — that niche is empty on Forever, and the
   piece that makes it work is small: one post-hook, a store, and a plain frame.
 
-## 4. What ProfLink is
+## 4. What LinkProf is
 
 A small addon with one job: **clicking a profession link always shows something.**
 
@@ -93,7 +93,7 @@ click
   -> otherwise re-issue the link as trade:<guid>:<spell>:<skill> (the GUID-first form the
      client opens directly, a different code path than the bitmap link)
   -> otherwise show our own window from the store
-  -> otherwise, if the owner runs ProfLink, ask them for the recipe list and show it when
+  -> otherwise, if the owner runs LinkProf, ask them for the recipe list and show it when
      it arrives
   -> otherwise say plainly that there is no list yet, and how to get one
 ```
@@ -105,7 +105,7 @@ Data sources, in order of trust:
    `GetCraft*` equivalents for Enchanting) for the recipe list when a window is open.
 2. **Link harvest** — when a linked window does open, the book is stored under the GUID from
    the link, so every link that works teaches the database something.
-3. **Sync** — `PROFLINK` addon messages on GUILD/PARTY/RAID. On login a member announces
+3. **Sync** — `LINKPROF` addon messages on GUILD/PARTY/RAID. On login a member announces
    `H <guid> <skill>:<rank>:<max>,...` (rank and max only, one message). Recipe lists are
    pulled on demand with `Q <guid> <skill>` and answered in chunked `B` messages, each at
    most 250 bytes, under the client's burst limit (9 in a row, then ~1/s).
@@ -120,7 +120,7 @@ window opens *because you clicked a link*, shows that one book, and closes.
   the client exposes that order only for a profession the player has. Decoding it is possible
   in principle for the twelve Forever professions, but it would still be a list of IDs, not a
   book the client will render.
-- It cannot show a book from a player who does not run ProfLink and whose links never open on
+- It cannot show a book from a player who does not run LinkProf and whose links never open on
   this client. The window says so instead of pretending.
 - Party and raid sync work only while the group exists; there is no cross-realm directory.
 
@@ -136,7 +136,7 @@ window opens *because you clicked a link*, shows that one book, and closes.
 
 The 3.3.5 FrameXML mirror (`tekkub/wow-ui-source@3.3.5`) is gone, so the legacy globals could
 not be read from client source directly; they were checked against ClassicAPI and against two
-addons that use them in production. Every call in `ProfLink` that depends on these is wrapped
+addons that use them in production. Every call in `LinkProf` that depends on these is wrapped
 in `ns.Try` or a `pcall`, and every fallback ends in "show our own window", so a wrong
 assumption degrades the feature instead of breaking the click.
 

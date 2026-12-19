@@ -213,7 +213,7 @@ function Scan.Window()
       if ns.UI and ns.UI.Hide then ns.UI.Hide() end
       pending = nil
     else
-      ns.Fire("ProfLink_OwnBook", skill)
+      ns.Fire("LinkProf_OwnBook", skill)
     end
   end
   return stored
@@ -257,7 +257,7 @@ function Scan.Skills()
       rank = skills[i].rank, max = skills[i].max, src = "list",
     })
   end
-  ns.Fire("ProfLink_OwnList")
+  ns.Fire("LinkProf_OwnList")
 end
 
 -- Open each profession this character has, read its list, move on. Recipes only exist in an
@@ -307,7 +307,7 @@ function Scan.Sweep(onDone)
     if not entry then
       sweeping = false
       CloseWindow()
-      ns.Fire("ProfLink_SweepDone")
+      ns.Fire("LinkProf_SweepDone")
       if onDone then onDone() end
       return
     end
@@ -332,7 +332,7 @@ function Scan.Sweep(onDone)
 end
 
 -- Fill the books of this character that we have never read, once per login. Off with
--- /pl autoscan off.
+-- /lp autoscan off.
 local announced = false
 
 function Scan.AutoSweep()
@@ -353,7 +353,7 @@ function Scan.AutoSweep()
   Scan.Sweep()
 end
 
-ns.On("ProfLink_Ready", function()
+ns.On("LinkProf_Ready", function()
   Scan.Skills()
 end)
 

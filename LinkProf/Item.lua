@@ -2,7 +2,7 @@
 --
 -- A recipe id alone cannot be filtered: "Belt of the Fallen" says nothing about whether it
 -- is plate or cloth, tanking or caster gear. The client knows, so this module resolves the
--- output item once per item id and keeps the answer in ProfLinkDB.items. Everything here is
+-- output item once per item id and keeps the answer in LinkProfDB.items. Everything here is
 -- best effort: a recipe whose item the client has never seen simply has no filter data and
 -- shows up only when no filter is active.
 
@@ -26,83 +26,6 @@ Item.SLOTS = SLOTS
 
 local ARMOR = { Cloth = true, Leather = true, Mail = true, Plate = true }
 Item.ARMOR = ARMOR
-
-local ROLES = { "tank", "healer", "caster", "melee" }
-Item.ROLES = ROLES
-
--- Stat words, in the client's own language where it offers one.
-local function Word(key, fallback)
-  local value = rawget(_G, key)
-  if type(value) == "string" and value ~= "" then return value:lower() end
-  return fallback and fallback:lower() or nil
-end
-
-local function Words()
-  return {
-    intellect = Word("ITEM_MOD_INTELLECT_SHORT", "intellect"),
-    spirit = Word("ITEM_MOD_SPIRIT_SHORT", "spirit"),
-    stamina = Word("ITEM_MOD_STAMINA_SHORT", "stamina"),
-    strength = Word("ITEM_MOD_STRENGTH_SHORT", "strength"),
-    agility = Word("ITEM_MOD_AGILITY_SHORT", "agility"),
-    defense = Word("ITEM_MOD_DEFENSE_SKILL_RATING_SHORT", "defense"),
-    dodge = Word("ITEM_MOD_DODGE_RATING_SHORT", "dodge"),
-    parry = Word("ITEM_MOD_PARRY_RATING_SHORT", "parry"),
-    block = Word("ITEM_MOD_BLOCK_RATING_SHORT", "block"),
-    spellpower = Word("ITEM_MOD_SPELL_POWER_SHORT", "spell power"),
-    mp5 = Word("ITEM_MOD_POWER_REGEN0_SHORT", "mana per 5"),
-    mana = "mana",
-    attackpower = Word("ITEM_MOD_ATTACK_POWER_SHORT", "attack power"),
-  }
-end
-
-local function Has(text, word)
-  return word and word ~= "" and text:find(word, 1, true) ~= nil
-end
-
--- Which roles does this text describe? An item can serve more than one: MP5 is worn by
--- every shaman spec as much as by healers, so it tags both. Pure, so it is testable.
-local ROLE_ORDER = { "tank", "healer", "caster", "melee" }
-Item.ROLE_ORDER = ROLE_ORDER
-
-function Item.Tags(text)
-  local tags = {}
-  if type(text) ~= "string" or text == "" then return tags end
-  text = text:lower()
-  local w = Words()
-  local tank = Has(text, w.defense) or Has(text, w.dodge)
-    or Has(text, w.parry) or Has(text, w.block)
-  local intellect = Has(text, w.intellect)
-  local spirit = Has(text, w.spirit)
-  local mp5 = Has(text, w.mp5) or Has(text, w.mana)
-  local spell = Has(text, w.spellpower)
-  local strength = Has(text, w.strength)
-  local agility = Has(text, w.agility)
-  local attack = Has(text, w.attackpower)
-  local physical = strength or agility or attack
-
-  if tank then tags.tank = true end
-  if intellect or spell then tags.caster = true end
-  if mp5 then
-    tags.healer = true
-    tags.caster = true
-  end
-  if (intellect and spirit) or (spirit and not physical) then tags.healer = true end
-  -- Strength on tank gear is normal; it must not also put the item under melee.
-  if physical and not tank then tags.melee = true end
-  return tags
-end
-
--- The first role in priority order, for the one-word tag on the row.
-function Item.Primary(tags)
-  for i = 1, #ROLE_ORDER do
-    if tags[ROLE_ORDER[i]] then return ROLE_ORDER[i] end
-  end
-  return nil
-end
-
-function Item.Classify(text)
-  return Item.Primary(Item.Tags(text))
-end
 
 -- "Enchant Chest - Greater Stats" -> INVTYPE_CHEST. Enchants have no output item, so the
 -- slot has to come out of the recipe name.
@@ -172,7 +95,7 @@ local function ScanLines(setup)
   if not GameTooltip then return nil end
   if not scanTip then
     local template = "GameTooltipTemplate"
-    scanTip = ns.Try(CreateFrame, "GameTooltip", "ProfLinkScanTip", UIParent, template)
+    scanTip = ns.Try(CreateFrame, "GameTooltip", "LinkProfScanTip", UIParent, template)
   end
   if not scanTip then return nil end
   scanTip:SetOwner(UIParent, "ANCHOR_NONE")
@@ -180,7 +103,7 @@ local function ScanLines(setup)
   local parts = {}
   local lines = scanTip.NumLines and ns.Try(scanTip.NumLines, scanTip) or 0
   for i = 1, lines do
-    local region = _G["ProfLinkScanTipTextLeft" .. i]
+    local region = _G["LinkProfScanTipTextLeft" .. i]
     if region then
       local value = ns.Try(region.GetText, region)
       if type(value) == "string" and value ~= "" then parts[#parts + 1] = value end
@@ -243,30 +166,6 @@ function Item.StatText(recipeID)
   if recipeText then parts[#parts + 1] = recipeText end
   if #parts == 0 then return nil end
   return table.concat(parts, "\n")
-end
-
-local function Merge(a, b)
-  local out = {}
-  for key in pairs(a or {}) do out[key] = true end
-  for key in pairs(b or {}) do out[key] = true end
-  return out
-end
-
--- A healer's throughput stat is spell power or Intellect, so on anything that is not
--- equippable gear the caster tag also means "a healer can use it" (flasks, elixirs,
--- spellpower enchants). On gear the two stay apart: an Intellect robe is not a healer item,
--- a Spirit robe is.
-local function Widen(entry)
-  local roles = entry.roles
-  if roles and roles.caster and entry.type ~= "Armor" and entry.type ~= "Weapon" then
-    roles.healer = true
-  end
-  return entry
-end
-
-local function Empty(t)
-  for _ in pairs(t or {}) do return false end
-  return true
 end
 
 -- Everything a search should look at, lowercased once. A recipe's own name is kept as well
@@ -425,7 +324,6 @@ function Item.For(recipeID)
       entry = { itemID = itemID }
       cache[itemID] = entry
     end
-    if entry.done and not entry.roles then entry.done = false end
     -- A food cached before sections were read from tooltips is recomputed once.
     if entry.done and entry.sub == "Food & Drink" and not entry.section then entry.done = false end
     if not entry.done then
@@ -459,19 +357,8 @@ function Item.For(recipeID)
         entry.slot = SLOTS[loc or ""]
         if ARMOR[itemSub or ""] then entry.armor = itemSub end
         local text = Item.ItemText(itemID)
-        -- Food is the one thing whose stat words say nothing about who wants it: "Increases
-        -- your Agility" tagged a squid as melee, which is what put a Role filter on Cooking.
-        -- Everything else keeps its tags, because an elixir that gives Spirit really is for
-        -- healers and a flask of spell power really is for casters.
-        local food = entry.sub == "Food & Drink"
-        entry.roles = food and {} or Merge(Item.Tags(text), Item.Tags(ScanRecipe(recipeID)))
         -- Only food: a vellum's tooltip also says "Intellect", and that is not a section.
         entry.section = entry.sub == "Food & Drink" and Item.StatSection(text) or nil
-        Widen(entry)
-        entry.role = Item.Primary(entry.roles)
-        -- Nothing readable anywhere: the row must still be reachable, so the filter keeps
-        -- it and the tag says why.
-        entry.unknown = Empty(entry.roles)
         entry.done = true
       end
     end
@@ -490,18 +377,9 @@ function Item.For(recipeID)
     entry.recipeName = name
     entry.loc = Item.SlotFromName(name)
     entry.slot = SLOTS[entry.loc or ""]
-    entry.roles = Item.Tags(ScanRecipe(recipeID))
-    Widen(entry)
-    entry.role = Item.Primary(entry.roles)
-    entry.unknown = Empty(entry.roles)
     entry.done = (name ~= nil)
   end
   return entry
-end
-
-function Item.Role(recipeID)
-  local entry = Item.For(recipeID)
-  return entry and entry.role or nil
 end
 
 function Item.Slot(recipeID)
@@ -731,7 +609,7 @@ function Item.Market(itemID)
   local api = auctionator and auctionator.API and auctionator.API.v1
   local price = api and api.GetAuctionPriceByItemID
   if type(price) == "function" then
-    local value = ns.Try(price, "ProfLink", itemID)
+    local value = ns.Try(price, "LinkProf", itemID)
     if type(value) == "number" and value > 0 then return value end
   end
   return nil

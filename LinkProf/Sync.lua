@@ -1,6 +1,6 @@
 -- Addon-to-addon messages, kept deliberately small.
 --
---   H <guid> <skill>:<rank>:<max>,...            "I use ProfLink and this is what I have"
+--   H <guid> <skill>:<rank>:<max>,...            "I use LinkProf and this is what I have"
 --   Q <guid> <skill>                             "send me the recipe list of <guid>'s <skill>"
 --   B <guid> <skill> <rank> <max> <seq>/<total> <csv>   the recipe list, chunked
 --
@@ -16,7 +16,7 @@ local _, ns = ...
 local Sync = {}
 ns.Sync = Sync
 
-Sync.PREFIX = "PROFLINK"
+Sync.PREFIX = "LINKPROF"
 
 local MAX_TEXT = 250      -- bytes the client accepts in one addon message
 local MAX_AGE = 30        -- seconds a queued message may wait before it is dropped
@@ -320,15 +320,15 @@ ns.On("PLAYER_ENTERING_WORLD", function()
   Sync.Announce()
 end)
 
-ns.On("ProfLink_OwnList", function()
+ns.On("LinkProf_OwnList", function()
   Sync.Announce()
 end)
 
-ns.On("ProfLink_OwnBook", function()
+ns.On("LinkProf_OwnBook", function()
   Sync.Announce()
 end)
 
-ns.On("ProfLink_StoreChanged", function(guid, skill)
+ns.On("LinkProf_StoreChanged", function(guid, skill)
   local db = ns.DB
   if not (db and db.settings and db.settings.share) then return end
   if guid == ns.PlayerGUID() and skill then

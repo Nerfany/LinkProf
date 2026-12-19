@@ -84,7 +84,7 @@ function Click.OnLink(link, text, _button)
 
   -- If the native open does succeed, Scan attributes the window to this link.
   if info.guid then ns.Scan.Pending(info.guid, info.skill) end
-  ns.Fire("ProfLink_Clicked", info)
+  ns.Fire("LinkProf_Clicked", info)
 
   local wait = (ns.DB and ns.DB.settings and ns.DB.settings.nativeWait) or 2
   if wait > 0 then

@@ -2,7 +2,7 @@ local _, ns = ...
 
 local function Print(msg)
   if DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then
-    DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99ProfLink|r " .. tostring(msg))
+    DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99LinkProf|r " .. tostring(msg))
   end
 end
 
@@ -97,17 +97,17 @@ local function Diag()
     kind("UIDropDownMenu_CreateInfo"), kind("UIDropDownMenu_SetText")))
   local template = rawget(_G, "UIDropDownMenuTemplate")
   if type(template) == "string" then
-    local button = ns.Try(CreateFrame, "Button", "ProfLinkDiagDrop", UIParent, template)
+    local button = ns.Try(CreateFrame, "Button", "LinkProfDiagDrop", UIParent, template)
     Print("dropdown as Button: " .. (button and "built" or "refused"))
     if button then button:Hide() end
-    local frame = ns.Try(CreateFrame, "Frame", "ProfLinkDiagDropFrame", UIParent, template)
+    local frame = ns.Try(CreateFrame, "Frame", "LinkProfDiagDropFrame", UIParent, template)
     Print("dropdown as Frame: " .. (frame and "built" or "refused"))
     if frame then frame:Hide() end
   end
 
   local book = ns.UI.Book()
   if not book then
-    Print("no book open - open one, then /pl diag")
+    Print("no book open - open one, then /lp diag")
   else
     local recorded, cached = 0, 0
     for _ in pairs(book.meta or {}) do recorded = recorded + 1 end
@@ -135,7 +135,7 @@ local function Diag()
   -- Which filters are the client's own dropdowns and which fell back, and why.
   local controls = ns.UI.Controls and ns.UI.Controls()
   if controls then
-    for _, name in ipairs({ "role", "armor", "slot", "category" }) do
+    for _, name in ipairs({ "armor", "slot", "category" }) do
       local control = controls[name]
       if control then
         Print(("filter %s: %s %s"):format(name,
@@ -159,7 +159,7 @@ local function Handler(msg)
     Print(ns.L.TITLE .. " " .. ns.version)
     for i = 1, #ns.L.HELP do Print(ns.L.HELP[i]) end
   elseif command == "who" then
-    if rest == "" then Print("usage: /pl who <text>") return end
+    if rest == "" then Print("usage: /lp who <text>") return end
     local hits = Search(rest)
     if #hits == 0 then
       Print(("nobody in this guild matches '%s' (yet)"):format(rest))
@@ -170,7 +170,7 @@ local function Handler(msg)
   elseif command == "link" then
     local link = ShareLink()
     if not link then
-      Print("open a profession first, then /pl link")
+      Print("open a profession first, then /lp link")
     elseif PutInChat(link) then
       Print("your link is in the chat box - press Enter to send it")
     else
@@ -208,7 +208,7 @@ local function Handler(msg)
     Print("debug " .. (settings.debug and "on" or "off"))
   elseif command == "items" then
     local book = ns.UI.Book()
-    if not book then Print("open a profession first, then /pl items") return end
+    if not book then Print("open a profession first, then /lp items") return end
     Print(("%s: %d recipes"):format(ns.Data.SkillName(book.skill), #book.ids))
     local shown = 0
     for _, recipeID in ipairs(book.ids) do
@@ -233,14 +233,14 @@ local function Handler(msg)
       Print(("%s - %s: %d recipes"):format(p.name, ns.Data.SkillName(p.skill), p.count))
     end
   else
-    Print("unknown command; /pl help")
+    Print("unknown command; /lp help")
   end
 end
 
 ns.Commands = { Handler = Handler }
 
 if SlashCmdList then
-  SLASH_PROFLINK1 = "/pl"
-  SLASH_PROFLINK2 = "/proflink"
-  SlashCmdList["PROFLINK"] = Handler
+  SLASH_LINKPROF1 = "/lp"
+  SLASH_LINKPROF2 = "/linkprof"
+  SlashCmdList["LINKPROF"] = Handler
 end
