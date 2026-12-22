@@ -1,5 +1,9 @@
 # LinkProf
 
+## 0.28.4
+
+- Same addon as 0.28.3; republished for CurseForge automatic packaging.
+
 ## 0.28.3
 
 - A profession link from a stranger now shows their character name instead of the GUID's

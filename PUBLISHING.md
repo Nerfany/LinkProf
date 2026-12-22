@@ -24,8 +24,8 @@ GitHub releases are built by CI when a `v*` tag is pushed.
 ## Release with a tag
 
 ```sh
-git tag v0.28.3
-git push origin v0.28.3
+git tag v0.28.4
+git push origin v0.28.4
 ```
 
 `.github/workflows/release.yml` runs the Lua tests, checks the tag matches
