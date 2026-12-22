@@ -1,5 +1,10 @@
 # LinkProf
 
+## 0.28.6
+
+- No gameplay changes; packaging fix for WowAddons.gg: the addon zip now includes
+  README, CHANGELOG and LICENSE, and lists Interface 16001 before 16002.
+
 ## 0.28.5
 
 - Support WoW Forever 1.60.2 (Interface 16002) while keeping 1.60.1 compatibility.

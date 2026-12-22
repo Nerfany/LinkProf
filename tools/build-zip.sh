@@ -12,7 +12,12 @@ out="$root/dist/LinkProf-$version.zip"
 mkdir -p "$root/dist"
 rm -f "$out"
 
-cd "$root"
+stage="$(mktemp -d)"
+trap 'rm -rf "$stage"' EXIT
+cp -R "$root/LinkProf" "$stage/LinkProf"
+# WowAddons reads README.md and CHANGELOG.md from the addon folder itself.
+cp "$root/README.md" "$root/CHANGELOG.md" "$root/LICENSE" "$stage/LinkProf/"
+cd "$stage"
 # Zip only what the client needs: the LinkProf folder, no hidden or editor files.
 if command -v zip >/dev/null 2>&1; then
   zip -q -r -X "$out" LinkProf \
