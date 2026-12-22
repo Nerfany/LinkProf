@@ -52,6 +52,7 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release edit "$GITHUB_REF_NAME" \
               --title "$version" \
+              --draft=false \
               --notes-file release-notes.md
             gh release upload "$GITHUB_REF_NAME" dist/LinkProf-*.zip --clobber
           else
@@ -59,3 +60,4 @@ jobs:
               --title "$version" \
               --notes-file release-notes.md
           fi
+          gh release list --limit 5 >> "$GITHUB_STEP_SUMMARY"
