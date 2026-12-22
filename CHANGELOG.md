@@ -1,5 +1,9 @@
 # LinkProf
 
+## 0.28.5
+
+- Support WoW Forever 1.60.2 (Interface 16002) while keeping 1.60.1 compatibility.
+
 ## 0.28.4
 
 - Same addon as 0.28.3; republished for CurseForge automatic packaging.
