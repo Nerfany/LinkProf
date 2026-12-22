@@ -5,6 +5,8 @@
 ## SavedVariables: LinkProfDB
 ## IconTexture: Interface\Icons\Trade_Alchemy
 ## X-License: MIT
+## X-Curse-Project-ID: 1886861
+## X-Wago-ID: v63WoD6b
 ## X-Category: Professions
 Core.lua
 Data.lua

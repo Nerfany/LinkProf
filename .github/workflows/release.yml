@@ -1,0 +1,51 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Lua
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lua5.1 zip
+
+      - name: Test
+        run: lua5.1 tests/run.lua
+
+      - name: Check tag matches toc version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          toc=$(sed -n 's/^## Version: *//p' LinkProf/LinkProf.toc | tr -d '\r')
+          if [ "$tag" != "$toc" ]; then
+            echo "tag v$tag does not match LinkProf.toc version $toc" >&2
+            exit 1
+          fi
+
+      - name: Build zip
+        run: tools/build-zip.sh
+
+      - name: Extract changelog
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="$version" \
+            '$0 == "## " v { f=1; next } /^## / { f=0 } f' \
+            CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "LinkProf $version" > release-notes.md
+          fi
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/LinkProf-*.zip \
+            --title "LinkProf ${GITHUB_REF_NAME#v}" \
+            --notes-file release-notes.md

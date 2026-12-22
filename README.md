@@ -18,6 +18,11 @@ or from earlier links show without them online.
 
 ## Install
 
+Download from [CurseForge](https://www.curseforge.com/wow/addons/linkprof),
+[Wago Addons](https://addons.wago.io/addons/linkprof),
+[WowAddons.gg](https://wowaddons.gg/nerfany/LinkProf) or the
+[GitHub releases](https://github.com/Nerfany/LinkProf/releases), or:
+
 1. Copy the `LinkProf` folder into `World of Warcraft/_forever_/Interface/AddOns/`.
 2. Restart the client (or `/reload`).
 
