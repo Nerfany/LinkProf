@@ -30,8 +30,11 @@ git push origin v0.28.4
 
 `.github/workflows/release.yml` runs the Lua tests, checks the tag matches
 `## Version:` in `LinkProf/LinkProf.toc`, builds `dist/LinkProf-<version>.zip` and creates
-the GitHub Release with the zip attached and the matching `CHANGELOG.md` section as notes.
-`dist/` is never committed.
+the GitHub Release (title is the bare version, e.g. `0.28.4`) with the zip attached and
+the matching `CHANGELOG.md` section as notes. `dist/` is never committed.
+
+CurseForge automatic packaging runs independently from a GitHub webhook on the same tag
+push (project 1886861, "tagged commits" mode, using `.pkgmeta`).
 
 ## Build the zip
 
